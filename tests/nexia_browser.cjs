@@ -6,6 +6,8 @@ const artifact=process.env.NEXIA_BROWSER_OUTPUT||path.join(assets,process.env.NE
 const A='10000000-0000-4000-8000-000000000001',B='10000000-0000-4000-8000-000000000002',U='20000000-0000-4000-8000-000000000001';
 const CA='30000000-0000-4000-8000-000000000001',CB='30000000-0000-4000-8000-000000000002',S='40000000-0000-4000-8000-000000000001';
 const AS='50000000-0000-4000-8000-000000000001';
+const R='20000000-0000-4000-8000-000000000002', recoveryEmail='recovery-staff@example.invalid';
+const recoveryCode='01AB-23CD-45EF-67GH-89JK';
 const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const now=new Date().toISOString();
 function database(){
@@ -42,6 +44,8 @@ function matches(value,filter){
 }
 async function scenario(browser,viewport,name){
  const tables=database(),requests=[],blocked=[],errors=[],results=[],dialogs=[];
+ const recoveryRequests=[];
+ if(!process.env.NEXIA_BASELINE)tables.organization_members.push({organization_id:A,user_id:R,role:'staff',staff_name:'再設定テスト職員',created_at:now});
  let allowNameWrite=false,failNameSave=false,nameWriteAttempts=0,nameWrites=0,failDirectory=false,invalidDirectory=false,failAdminRename=false,renameWrites=0;
  const canonicalUpdate=(org,uid,name)=>{
   tables.organization_members.find(m=>m.organization_id===org&&m.user_id===uid).staff_name=name;
@@ -84,7 +88,18 @@ async function scenario(browser,viewport,name){
     renameWrites++;
     return route.fulfill({status:200,headers,body:JSON.stringify(directory().filter(s=>s.id===target.id).map(({id,organization_id,linked_user_id,staff_name})=>({id,organization_id,linked_user_id,staff_name})))});
    }
-   if(url.pathname.includes('/rpc/list_organization_staff'))return route.fulfill({status:200,headers,body:JSON.stringify(tables.organization_members.filter(m=>m.organization_id===JSON.parse(req.postData()).p_org).map(m=>({...m,email:user.email})))});
+   if(url.pathname==='/functions/v1/nexia-staff-recovery'&&req.method()==='POST'){
+    const body=JSON.parse(req.postData());recoveryRequests.push(body.action);
+    if(body.action==='issue'){
+     assert.equal(req.headers().authorization,'Bearer '+token);
+     assert.deepEqual(body,{action:'issue',organizationId:A,targetId:R});
+     return route.fulfill({status:200,headers,body:JSON.stringify({code:recoveryCode,expiresAt:new Date(Date.now()+900_000).toISOString()})});
+    }
+    assert.deepEqual(body,{action:'redeem',email:recoveryEmail,code:recoveryCode,password:'temporary-test-password'});
+    assert.equal(req.headers().authorization,undefined);
+    return route.fulfill({status:200,headers,body:JSON.stringify({changed:true})});
+   }
+   if(url.pathname.includes('/rpc/list_organization_staff'))return route.fulfill({status:200,headers,body:JSON.stringify(tables.organization_members.filter(m=>m.organization_id===JSON.parse(req.postData()).p_org).map(m=>({...m,email:m.user_id===R?recoveryEmail:user.email})))});
    if(url.pathname.startsWith('/rest/v1/')&&['GET','HEAD'].includes(req.method())){
     const table=url.pathname.split('/').pop();
     if(table==='organization_staff_directory'&&failDirectory){failDirectory=false;return route.fulfill({status:503,headers,body:JSON.stringify({message:'Synthetic directory failure'})})}
@@ -109,6 +124,33 @@ async function scenario(browser,viewport,name){
  await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#login').waitFor({state:'visible'});assert(page.url().endsWith('/home/'));
  await check('login');await page.getByLabel('メールアドレス').fill(user.email);await page.getByLabel('パスワード',{exact:true}).fill('synthetic-password');await page.locator('#loginButton').click();await page.locator('#portal').waitFor({state:'visible'});
  assert.equal(await page.locator('#tools a').count(),7);assert(await page.locator('#admin').isVisible());await check('home-admin');
+ if(!process.env.NEXIA_BASELINE){
+  await page.goto(base+'manage/');
+  await page.locator('[data-recovery-user="'+R+'"]').click();
+  await page.locator('#staffRecoveryDialog').waitFor({state:'visible'});
+  assert((await page.locator('#staffRecoveryTarget').innerText()).includes('再設定テスト職員'));
+  assert.equal(await page.locator('[data-recovery-user="'+U+'"]').count(),0);
+  await page.getByRole('button',{name:'本人を確認して発行'}).click();
+  await page.locator('#staffRecoveryCode').waitFor({state:'visible'});
+  assert.equal(await page.locator('#staffRecoveryCode').innerText(),recoveryCode);
+  await page.getByRole('button',{name:'閉じる',exact:true}).click();
+  await page.locator('#staffRecoveryDialog').waitFor({state:'hidden'});
+  assert.equal(await page.locator('#staffRecoveryCode').textContent(),'');
+  await page.goto(base+'home/password-reset/');
+  await page.locator('#resetEmail').fill(recoveryEmail);await page.locator('#resetCode').fill(recoveryCode);
+  await page.locator('#newPassword').fill('temporary-test-password');await page.locator('#confirmPassword').fill('wrong-test-password');
+  await page.locator('#savePassword').click();assert((await page.locator('#resetStatus').innerText()).includes('2回'));
+  assert.deepEqual(recoveryRequests,['issue']);
+  await page.locator('#confirmPassword').fill('temporary-test-password');await page.locator('#savePassword').click();
+  await page.locator('#resetForm').waitFor({state:'hidden'});
+  assert((await page.locator('#resetStatus').innerText()).includes('変更しました'));
+  assert.equal(await page.locator('#newPassword').inputValue(),'');
+  assert.deepEqual(recoveryRequests,['issue','redeem']);
+  await check('password-recovery');
+  await page.getByRole('link',{name:'ログイン画面へ戻る'}).click();
+  await page.locator('#portal').waitFor({state:'visible'});
+  assert(await page.locator('#admin').isVisible(),'recovery does not replace the signed-in browser session');
+ }
  if(process.env.NEXIA_BASELINE){
  assert(process.env.NEXIA_BASELINE_ROOT,'Set NEXIA_BASELINE_ROOT to an extracted base commit');
  await context.addCookies([{name:'nexiaBaseline',value:'1',url:base}]);

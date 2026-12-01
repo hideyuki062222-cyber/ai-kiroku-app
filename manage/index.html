@@ -21,11 +21,16 @@ label{display:block;font-size:13px;font-weight:900;margin:0 0 5px}.field{margin:
 .auth{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:18px}.authbox{width:min(430px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}.authbox input{width:100%;border:1px solid #cbd6e3;border-radius:10px;padding:11px;margin:6px 0;font-size:16px}.divider{height:1px;background:#e7ecf2;margin:16px 0}.resident-note{background:#fff8e6;border:1px solid #f0d79d;border-radius:12px;padding:11px 12px;color:#755000;font-size:12px;line-height:1.65;margin:10px 0}.room-pill{display:inline-block;background:#eef5ff;color:#174f96;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:900;margin-right:5px}details{margin-top:14px;border-top:1px solid #e8edf3;padding-top:12px}summary{font-weight:900;cursor:pointer;color:#536177}
 @media(max-width:680px){.topline{display:block}.brand{margin-bottom:7px}.app-nav{width:100%}.wrap{padding:10px}.card{padding:13px}.manage-row{display:block}.manage-actions{margin-top:9px;max-width:none;justify-content:flex-start}.mini-select{min-height:44px}.btn,.mini{min-height:44px}.staff-email{word-break:break-all}}
 .badge.editor{background:#e6f3ed;color:#16613e;border:1px solid #b7d7c4}.manage-actions>.badge{font-size:14px}[data-editor-user]{min-height:44px;font-size:14px}.base-role-select{display:grid;gap:4px;margin:0;font-size:12px}
+
+.staff-recovery-dialog{width:min(calc(100% - 28px),480px);max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:15px;color:var(--text)}
+.staff-recovery-dialog::backdrop{background:#11182780}.staff-recovery-dialog h2{margin:0;font-size:20px}.staff-recovery-dialog p{line-height:1.6}
+.staff-recovery-dialog .row{margin:14px 0 0}.staff-recovery-dialog .btn{min-height:44px}.staff-recovery-dialog [hidden]{display:none!important}
+#staffRecoveryTarget{overflow-wrap:anywhere}#staffRecoveryCode{display:block;background:#f1f5f9;padding:10px;border-radius:8px;overflow-wrap:anywhere;font:700 clamp(13px,4vw,18px) ui-monospace,monospace;user-select:all}
 </style>
 <link rel="stylesheet" href="./feature-permissions.css?v=20261119-scoped-1">
 </head>
 <body>
-<div id="auth" class="auth hidden"><div class="authbox"><h2 style="margin-top:0">事業所管理</h2><div class="small">AI記録・申し送り・出納帳と同じアカウントです。</div><input id="email" type="email" placeholder="メールアドレス"><input id="password" type="password" placeholder="パスワード"><div class="row"><button class="btn primary" onclick="login()">ログイン</button><button class="btn" onclick="location.href='../'">閉じる</button></div><div id="authStatus" class="status"></div></div></div>
+<div id="auth" class="auth hidden"><div class="authbox"><h2 style="margin-top:0">事業所管理</h2><div class="small">AI記録・申し送り・出納帳と同じアカウントです。</div><input id="email" type="email" placeholder="メールアドレス"><input id="password" type="password" placeholder="パスワード"><div class="row"><button class="btn primary" onclick="login()">ログイン</button><button class="btn" onclick="location.href='../'">閉じる</button></div><p><a href="../home/password-reset/">パスワードを忘れた方</a></p><div id="authStatus" class="status"></div></div></div>
 <header class="top"><div class="topline"><div><div class="brand">事業所管理</div><div class="sub">事業所・職員・利用者をまとめて管理</div></div><nav class="app-nav"></nav></div></header>
 <main id="app" class="wrap hidden">
 <section class="card"><div class="title">現在の事業所</div><select id="orgSwitch" class="org-switch" onchange="switchOrg(this.value)"></select><div id="currentRole" class="status"></div></section>
@@ -34,6 +39,21 @@ label{display:block;font-size:13px;font-weight:900;margin:0 0 5px}.field{margin:
 <section id="staffCard" class="card hidden"><div class="title">職員管理</div><div class="small">管理者・一般職員の変更、所属解除ができます。施設編集者は基本権限とは別に設定する追加権限です。職員・施設ごとに8機能を選択できます。従来範囲の権限は勝手に拡張しません。自分自身の権限はここでは変更しません。</div><div id="staffList" style="margin-top:8px"></div><div id="staffStatus" class="status"></div><div id="editorStatus" class="status" role="status"></div></section>
 <section id="clientsCard" class="card hidden"><div class="title">入居者管理</div><div class="small">部屋番号と利用者本人を分けて管理します。退去しても過去のAI記録・申し送り・出納帳はその人の履歴として残ります。</div><div class="resident-note">新しい入居者は必ず「新規入居」として登録してください。以前その部屋にいた人を復元・名前変更して使い回さないため、過去記録が新しい入居者に混ざりません。</div><div class="row"><div class="field"><label>部屋番号</label><input id="newRoomNumber" maxlength="40" placeholder="例：101"></div><div class="field"><label>利用者名</label><input id="newResidentName" maxlength="80" placeholder="例：〇〇 〇〇"></div></div><button id="addResidentBtn" class="btn primary" onclick="addResident()">新しい入居者を登録</button><div id="clientStatus" class="status"></div><div id="activeClientList" style="margin-top:10px"></div><details><summary>退去済み・旧データ</summary><div class="small" style="margin:8px 0">ここにある人の過去記録は削除されていません。同じ部屋へ新しい方が入居した場合は、上の「新しい入居者を登録」を使います。</div><div id="retiredClientList"></div></details></section>
 </main>
+<dialog id="staffRecoveryDialog" class="staff-recovery-dialog card" aria-labelledby="staffRecoveryTitle">
+  <h2 id="staffRecoveryTitle">再設定コードを発行</h2>
+  <p id="staffRecoveryTarget"></p>
+  <p>職員本人を確認してから発行してください。コードは15分間、1回だけ使えます。再発行すると前のコードは使えなくなります。</p>
+  <p id="staffRecoveryStatus" class="status" role="status" aria-live="polite"></p>
+  <div id="staffRecoveryResult" hidden>
+    <output id="staffRecoveryCode" aria-label="再設定コード"></output>
+    <p id="staffRecoveryExpiry" class="small"></p>
+    <button type="button" class="btn" id="copyStaffRecovery">コードをコピー</button>
+  </div>
+  <form id="staffRecoveryForm" method="dialog" class="row">
+    <button type="button" class="btn" id="closeStaffRecovery" autofocus>閉じる</button>
+    <button type="submit" class="btn primary" id="issueStaffRecovery">本人を確認して発行</button>
+  </form>
+</dialog>
 <script src="../facility-permissions.js?v=20261119-scoped-1"></script>
 <script>
 const SUPABASE_URL='https://pagamoaxhqszojxrpxyu.supabase.co';
@@ -74,7 +94,9 @@ async function loadStaff(){
  const rows=staff.data||[],map=new Map();let permissionError=permissions.error;
  try{for(const person of rows)map.set(person.user_id,NexiaPermissions.parse((permissions.data||[]).filter(x=>x.user_id===person.user_id),orgId,person.user_id));if((permissions.data||[]).some(x=>!rows.some(p=>p.user_id===x.user_id)))throw Error('所属を確認できません。');}catch(e){permissionError=e;}
  box.innerHTML=rows.map(x=>{const self=x.user_id===session.user.id,grants=map.get(x.user_id)||{},editor=Object.keys(grants).length>0;
- return '<div class="manage-row" data-user-id="'+esc(x.user_id)+'"><div class="manage-main"><div class="manage-name">'+esc(x.staff_name||'氏名の登録待ち')+(self?'（あなた）':'')+'</div><div class="manage-sub staff-email">'+esc(x.email||'')+'</div><div class="permission-current">'+(permissionError?'追加権限を取得できません。設定は変更していません。':x.role==='admin'?'従来の管理者権限':NexiaPermissions.definitions.filter(d=>grants[d.key]).map(d=>esc(d.label)+(grants[d.key]==='legacy'?'（従来範囲）':'')).join(' ／ ')||'追加権限なし（通常業務は利用可能）')+'</div></div><div class="manage-actions"><span class="badge '+(x.role==='admin'?'admin':editor?'editor':'staff')+'">'+(x.role==='admin'?'管理者':editor?'施設編集者':'一般職員')+'</span>'+(!self&&x.role==='staff'?'<button class="mini" data-permissions-user="'+esc(x.user_id)+'" '+(permissionError?'disabled':'')+'>権限を設定</button>':'')+(!self?'<label class="base-role-select">基本権限<select class="mini-select" onchange="changeRole(\''+x.user_id+'\',this.value)"><option value="staff" '+(x.role==='staff'?'selected':'')+'>一般職員</option><option value="admin" '+(x.role==='admin'?'selected':'')+'>管理者</option></select></label>':'')+(!self&&x.role!=='admin'?'<button class="mini" onclick="removeStaff(\''+x.user_id+'\')">所属解除</button>':'')+'</div></div>';
+ const recovery=!self&&activeOrg.is_active&&x.role==='staff'&&x.email
+   ? '<button type="button" class="mini" data-recovery-user="'+esc(x.user_id)+'">再設定コードを発行</button>' : '';
+ return '<div class="manage-row" data-user-id="'+esc(x.user_id)+'"><div class="manage-main"><div class="manage-name">'+esc(x.staff_name||'氏名の登録待ち')+(self?'（あなた）':'')+'</div><div class="manage-sub staff-email">'+esc(x.email||'')+'</div><div class="permission-current">'+(permissionError?'追加権限を取得できません。設定は変更していません。':x.role==='admin'?'従来の管理者権限':NexiaPermissions.definitions.filter(d=>grants[d.key]).map(d=>esc(d.label)+(grants[d.key]==='legacy'?'（従来範囲）':'')).join(' ／ ')||'追加権限なし（通常業務は利用可能）')+'</div></div><div class="manage-actions"><span class="badge '+(x.role==='admin'?'admin':editor?'editor':'staff')+'">'+(x.role==='admin'?'管理者':editor?'施設編集者':'一般職員')+'</span>'+(!self&&x.role==='staff'?'<button class="mini" data-permissions-user="'+esc(x.user_id)+'" '+(permissionError?'disabled':'')+'>権限を設定</button>':'')+(!self?'<label class="base-role-select">基本権限<select class="mini-select" onchange="changeRole(\''+x.user_id+'\',this.value)"><option value="staff" '+(x.role==='staff'?'selected':'')+'>一般職員</option><option value="admin" '+(x.role==='admin'?'selected':'')+'>管理者</option></select></label>':'')+recovery+(!self&&x.role!=='admin'?'<button class="mini" onclick="removeStaff(\''+x.user_id+'\')">所属解除</button>':'')+'</div></div>';
  }).join('');box.querySelectorAll('[data-permissions-user]').forEach(b=>b.onclick=()=>{const x=rows.find(x=>x.user_id===b.dataset.permissionsUser);openFeaturePermissions(x.user_id,x.staff_name||'氏名の登録待ち');});st.textContent=permissionError?'追加権限を読み込めませんでした。再読み込みしてください。':'';
 }
 async function setFacilityEditor(userId,enabled,expected){
@@ -102,5 +124,6 @@ document.addEventListener('visibilitychange',refreshStaffNames);
 init();
 </script>
 <script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
-<script src="./feature-permissions.js?v=20261120-safe-1"></script></body>
+<script src="./feature-permissions.js?v=20261120-safe-1"></script>
+<script src="./staff-recovery.js?v=20261201-1"></script></body>
 </html>

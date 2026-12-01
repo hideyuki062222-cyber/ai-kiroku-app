@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#173f46">
+<title>パスワードの再設定 | NEXIA</title>
+<link rel="stylesheet" href="../style.css?v=20261201-staff-recovery">
+<script defer src="./app.js?v=20261201-1"></script>
+</head>
+<body>
+<a class="skip" href="#main">本文へ移動</a>
+<div class="shell">
+  <header class="header">
+    <div class="brand"><span class="mark" aria-hidden="true">N</span><div><h1>NEXIA <span>ネクシア</span></h1></div></div>
+  </header>
+  <main id="main">
+    <section class="panel login" aria-labelledby="resetTitle">
+      <h2 id="resetTitle">パスワードの再設定</h2>
+      <p class="muted">事業所の管理者から再設定コードを受け取ってください。コードは発行から15分間、1回だけ使えます。</p>
+      <p id="resetStatus" class="notice" role="status" aria-live="polite" hidden></p>
+      <form id="resetForm" method="post">
+        <label for="resetEmail">登録メールアドレス</label>
+        <input id="resetEmail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
+        <label for="resetCode">管理者から受け取ったコード</label>
+        <input id="resetCode" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="40" required>
+        <label for="newPassword">新しいパスワード（12文字以上）</label>
+        <input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+        <label for="confirmPassword">新しいパスワード（確認）</label>
+        <input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+        <button id="savePassword" class="button primary" type="submit" disabled>パスワードを変更する</button>
+      </form>
+      <a id="resetBack" class="text-link" href="../">ログイン画面へ戻る</a>
+    </section>
+  </main>
+</div>
+</body>
+</html>
