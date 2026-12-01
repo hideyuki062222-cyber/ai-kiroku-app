@@ -94,6 +94,8 @@ async function scenario(admin){
  assert.match(w.document.querySelector('[data-day="1"]').textContent,/臨時夜勤/);
  openDay(1);assert.equal(el('editType').value,shiftType);assert.equal(el('editEndDay').value,'1');el('cancelEditor').click();
  failShifts=true;await read('cloudLoad()');assert.equal(read('rows[1].e'),1635);assert.match(el('cloudNotice').textContent,/勤務パターンの読み込み/);
+ openDay(1);assert.equal(el('editType').value,shiftType);submit();
+ assert.equal(read('rows[1].t'),shiftType,'temporary pattern failure does not change existing shift IDs');
  failShifts=false;
  await el('cloudReload').onclick();
  // Keep real Excel export implementation; capture only the download sink.
