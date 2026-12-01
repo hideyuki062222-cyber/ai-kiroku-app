@@ -271,7 +271,7 @@ async function loadEntries(){
    });
   const ids=records.map(e=>e.id),[receipts,activities]=await Promise.all([relatedRows('handoff_confirmations',ids,org),relatedRows('handoff_activity',ids,org)]);
   if(version!==loadVersion||organization.id!==org)return;
-  const idSet=new Set(ids);if(records.some(e=>e.organization_id!==org)||receipts.some(c=>!idSet.has(c.entry_id))||activities.some(a=>a.organization_id!==org||!idSet.has(a.entry_id)))throw Error('取得した情報の事業所・申し送りIDを確認できません。');
+  const idSet=new Set(ids);if(receipts.some(c=>!idSet.has(c.entry_id))||activities.some(a=>a.organization_id!==org||!idSet.has(a.entry_id)))throw Error('取得した情報の事業所・申し送りIDを確認できません。');
   entries=records;receiptRows=receipts;activityRows=activities;historyEntries=records;confirmations=new Set(receipts.filter(c=>c.user_id===session.user.id&&Rules.active(c)).map(c=>c.entry_id));
   loaded=true;render();
  }catch(error){if(version!==loadVersion)return;entries=[];receiptRows=[];activityRows=[];for(const id of ['dutyList','generalList','clientList','clientTimeline'])$(id).replaceChildren();$('summary').textContent='履歴を読み込めませんでした。'+errorText(error);}
@@ -408,11 +408,11 @@ function setDutyDate(value){
 function changeDate(value){if(!value)return;followDutyDay=value===Rules.dutyDay();setDutyDate(value);loadEntries();}
 function goToday(){followDutyDay=true;setDutyDate(Rules.dutyDay());loadEntries();}
 function moveDate(n){changeDate(Rules.moveDay(selectedDate,n));}
-function followDutyRollover(){
+function followDutyRollover(reload=true){
  if(!membership||viewMode==='manage'||!followDutyDay||document.hidden||hasDraft()||entrySaving||busyEntries.size)return false;
  const current=Rules.dutyDay();
  if(current===selectedDate)return false;
- setDutyDate(current);loadEntries();return true;
+ setDutyDate(current);if(reload)loadEntries();
 }
 setInterval(followDutyRollover,60000);
 function openDetail(cid){historyClientId=cid;$('historyClient').value=cid;setViewMode('client');}
@@ -555,7 +555,7 @@ function savedFeedback(message,entry){lastSavedEntry=entry;const box=$('operatio
 function archiveEntry(id){if(confirm('履歴を残したまま、この申し送りを通常の一覧から保管しますか？ 管理者の確認画面から戻せます。'))transition(id,'archived');}
 function openAdminSettings(){if(!NexiaPermissions.can(membership,'handoff_settings',organization))return;show('adminCard');$('adminCard').scrollIntoView({behavior:'smooth',block:'start'});}
 function clearHandoffData(){++loadVersion;entries=[];receiptRows=[];activityRows=[];actionDraft=null;contentDraft=null;lastEntryPayload=null;lastSavedEntry=null;$('operationStatus').hidden=true;entrySaving=false;pendingRequests.clear();busyEntries.clear();expandedEntries.clear();expandedRooms.clear();for(const id of ['entryBody','actionNote'])$(id).value='';hide('entryOverlay');$('actionDialog').close();$('contentDialog').close();$('contentText').value='';for(const id of ['dutyList','clientList','generalList','clientTimeline'])$(id).replaceChildren();}
-function refresh(){followDutyRollover();if(membership&&!document.hidden&&!hasDraft()&&!busyEntries.size){NexiaPermissions.load(db,membership,organization,session.user.id).then(()=>{ $('viewManageBtn').classList.toggle('hidden',!canManage());if(viewMode==='manage'&&!canManage())setViewMode('day');$('adminTopBtn').classList.toggle('hidden',!NexiaPermissions.can(membership,'handoff_settings',organization));if(!NexiaPermissions.can(membership,'handoff_settings',organization))hide('adminCard');return loadStaff();}).then(()=>loadEntries()).catch(error=>{$('summary').textContent=errorText(error);});}}
+function refresh(){followDutyRollover(false);if(membership&&!document.hidden&&!hasDraft()&&!busyEntries.size){NexiaPermissions.load(db,membership,organization,session.user.id).then(()=>{ $('viewManageBtn').classList.toggle('hidden',!canManage());if(viewMode==='manage'&&!canManage())setViewMode('day');$('adminTopBtn').classList.toggle('hidden',!NexiaPermissions.can(membership,'handoff_settings',organization));if(!NexiaPermissions.can(membership,'handoff_settings',organization))hide('adminCard');return loadStaff();}).then(()=>loadEntries()).catch(error=>{$('summary').textContent=errorText(error);});}}
 window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
 document.addEventListener('visibilitychange',refresh);
 window.addEventListener('beforeunload',e=>{if(hasDraft()||entrySaving||busyEntries.size){e.preventDefault();e.returnValue='';}});

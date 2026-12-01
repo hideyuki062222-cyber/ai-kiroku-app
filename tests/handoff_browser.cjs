@@ -49,7 +49,7 @@ async function scenario(browser,viewport,name){
  const create=async(uid,before=false)=>{
   const context=await browser.newContext({viewport,isMobile:viewport.width<600,hasTouch:viewport.width<600,locale:'ja-JP',timezoneId:'Asia/Tokyo',acceptDownloads:true});contexts.push(context);
   const user={id:uid,email:'synthetic-'+uid.slice(-2)+'@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{provider:'email'},user_metadata:{},created_at:at};
-  const exp=Math.floor(Date.now()/1000)+3600,token=Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,role:'authenticated',aud:'authenticated',exp})).toString('base64url')+'.synthetic';
+  const exp=Math.floor(Date.parse(R.moveDay(today,2)+'T12:00:00+09:00')/1000),token=Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,role:'authenticated',aud:'authenticated',exp})).toString('base64url')+'.synthetic';
   await context.addInitScript(({user,token,exp,A})=>{
    if(localStorage.getItem('syntheticHandoffBootstrapped'))return;localStorage.setItem('syntheticHandoffBootstrapped','1');
    localStorage.setItem('sb-pagamoaxhqszojxrpxyu-auth-token',JSON.stringify({access_token:token,refresh_token:'synthetic',expires_at:exp,token_type:'bearer',user}));if(!localStorage.getItem('activeOrganizationId'))localStorage.setItem('activeOrganizationId',A);
@@ -227,11 +227,18 @@ async function scenario(browser,viewport,name){
   await one.evaluate(cid=>openEntry(cid),CA);
   assert(await one.locator('#entryNight').evaluate(el=>el.classList.contains('active')));
   assert.equal(await one.evaluate(()=>entryDraftDay),today);
-  await one.evaluate(()=>closeEntry());
+  await one.locator('#entryBody').fill('午前2時に保存した新しい申し送り');
+  await one.locator('#saveBtn').click();
+  await one.locator('.duty-night').getByText('午前2時に保存した新しい申し送り').waitFor();
+  const overnight=tables.handoff_entries.find(e=>e.body==='午前2時に保存した新しい申し送り');
+  assert.equal(overnight.service_date,today);
+  assert.equal(overnight.duty_date_explicit,true);
+  assert.equal(overnight.shift,'night');
   await one.evaluate(day=>changeDate(day),nextDate);
   await one.waitForFunction(()=>loaded===true);
   assert(await card(nextNight).isVisible());
   assert.equal(await card(early).count(),0);
+  assert.equal(await card(overnight.id).count(),0);
   console.log(name+': night stays together across midnight');
   // Facility switch retains authentication but never displays A data under B.
   await one.clock.setFixedTime(new Date(today+'T20:00:00+09:00'));
