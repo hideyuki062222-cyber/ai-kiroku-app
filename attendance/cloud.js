@@ -1,6 +1,7 @@
 /* Shared attendance. No workbook, employee data, or drafts are persisted in browser storage. */
 const attendanceDBClient=supabase.createClient('https://pagamoaxhqszojxrpxyu.supabase.co','sb_publishable_GQFRQYCo2oACYAh9lj9ZyA_JqfIPJGT');
 let cloudUser,cloudOrg,cloudMemberships=[],cloudOrgs=[],cloudStaff=[],cloudRecords=new Map(),cloudPaths=new Map(),cloudBaseline='',cloudBusy=false,cloudReady=false;
+let cloudShifts=null;
 const cloudPeriod=()=>`${$('year').value}-${String($('month').value).padStart(2,'0')}-01`;
 const cloudAdmin=()=>cloudMemberships.find(m=>m.organization_id===cloudOrg?.id)?.role==='admin';
 const cloudPayload=()=>{remember();return sheets.map(s=>({staff:cloudPaths.get(s.path),draft:drafts[s.path]})).filter(x=>x.staff&&x.draft)};
@@ -8,11 +9,82 @@ const cloudPayload=()=>{remember();return sheets.map(s=>({staff:cloudPaths.get(s
 const cloudSignature=()=>JSON.stringify(cloudPayload().map(({staff,draft})=>({staff,draft:{...draft,year:Number(draft.year),month:Number(draft.month)}})));
 const cloudDirty=()=>cloudReady&&cloudSignature()!==cloudBaseline;
 function cloudStatus(message){$('cloudNotice').textContent=message;$('autosaveStatus').textContent=message;}
-function cloudLock(value){cloudBusy=value;document.body.classList.toggle('cloud-busy',value);for(const id of ['cloudSave','cloudReload','cloudOrg','cloudPrint','export','upload'])$(id).disabled=value;}
+function cloudLock(value){cloudBusy=value;document.body.classList.toggle('cloud-busy',value);for(const id of ['cloudSave','cloudReload','cloudOrg','cloudPrint','export','upload','shiftFieldset'])$(id).disabled=value;}
 function cloudCheck(result){if(result.error)throw Error(result.error.message);return result.data;}
 async function cloudAll(query){let data=[],page=0;while(true){const batch=cloudCheck(await query.range(page*500,page*500+499));data.push(...batch);if(batch.length<500)return data;page++;}}
+
+const shiftTable=()=>attendanceDBClient.from('attendance_shift_patterns');
+const shiftColumns='id,name,start_minute,end_minute,break_minutes,is_active';
+const shiftFieldset=document.createElement('fieldset');
+shiftFieldset.id='shiftFieldset';
+shiftFieldset.style.cssText='border:0;margin:0;padding:0;min-width:0';
+$('cloudShiftSettings').insertBefore(shiftFieldset,$('cloudShiftStatus'));
+shiftFieldset.append($('shiftSettings'));
+
+function syncCloudShifts(){
+ settings.shifts=structuredClone(defaultShifts);
+ settings.retiredShifts={};
+ for(const shift of cloudShifts||[]){
+  const definitions=shift.is_active?settings.shifts:settings.retiredShifts;
+  definitions['shift_'+shift.id]={name:shift.name,s:shift.start_minute,e:shift.end_minute,b:shift.break_minutes};
+ }
+ refreshTypes();
+}
+
+function showCloudShiftSettings(){
+ $('cloudShiftSettings').hidden=!cloudAdmin();
+ shiftFieldset.hidden=cloudShifts===null;
+ $('shiftList').innerHTML=(cloudShifts||[]).filter(shift=>shift.is_active).map(shift=>{
+  const pattern=settings.shifts['shift_'+shift.id];
+  return `<div class="shift-setting"><span><strong>${esc(pattern.name)}</strong><br>${shiftHours(pattern)} ／ 休憩${pattern.b}分</span><button type="button" data-retire-shift="${esc(shift.id)}" aria-label="${esc(pattern.name)}の利用を終了">利用終了</button></div>`;
+ }).join('');
+ $('cloudShiftStatus').textContent=cloudShifts===null?'勤務パターンを読み込めませんでした。出勤簿を再読み込みすると再試行できます。':'';
+}
+
+async function saveCloudShift(query,message){
+ cloudLock(true);
+ try{
+  const saved=cloudCheck(await query.select(shiftColumns));
+  if(saved.length!==1)throw Error('再読み込みして事業所と権限を確認してください。');
+  cloudShifts=cloudShifts.filter(shift=>shift.id!==saved[0].id).concat(saved);
+  syncCloudShifts();
+  showCloudShiftSettings();
+  render();
+  $('cloudShiftStatus').textContent=message;
+  return true;
+ }catch(error){
+  $('cloudShiftStatus').textContent=error.message.includes('attendance_shift_patterns_active_name')?'同じ勤務名が登録されています。':'勤務パターンを保存できませんでした。'+error.message;
+  return false;
+ }finally{cloudLock(false);}
+}
+
+$('addShift').onclick=async()=>{
+ if(!cloudReady||cloudBusy||!cloudAdmin()||cloudShifts===null)return;
+ const name=$('newShiftName').value.trim();
+ const start=parseTime($('newShiftStart').value);
+ const end=parseTime($('newShiftEnd').value)+1440*Number($('newShiftDay').value);
+ const rest=$('newShiftBreak').valueAsNumber;
+ const error=name.length<1||name.length>30?'勤務名を1〜30文字で入力してください。':
+  !Number.isInteger(rest)||rest>1440?'休憩は0〜1440分の整数で入力してください。':validRow({s:start,e:end,b:rest,night:''});
+ if(error){$('cloudShiftStatus').textContent=error;return;}
+ if(Object.values(settings.shifts).some(shift=>shift.name.toLowerCase()===name.toLowerCase())){
+  $('cloudShiftStatus').textContent='同じ勤務名が登録されています。';return;
+ }
+ const entry={organization_id:cloudOrg.id,name,start_minute:start,end_minute:end,break_minutes:rest};
+ if(await saveCloudShift(shiftTable().insert(entry),'勤務パターンを登録しました。'))$('newShiftName').value='';
+};
+
+$('shiftList').onclick=async event=>{
+ const id=event.target.closest('[data-retire-shift]')?.dataset.retireShift;
+ if(!id||!cloudReady||cloudBusy||!cloudAdmin()||cloudShifts===null)return;
+ const pattern=cloudShifts.find(shift=>shift.id===id&&shift.is_active);
+ if(!pattern||!confirm(`「${pattern.name}」を今後の選択肢から外しますか？入力済みの勤務は残ります。`))return;
+ await saveCloudShift(shiftTable().update({is_active:false}).eq('organization_id',cloudOrg.id).eq('id',id), '勤務パターンの利用を終了しました。');
+};
+
 async function cloudBuild(period,records,preferred){
  cloudReady=false;document.getElementById('importReview')?.remove();settings={addedStaff:[],removedStaff:[],shifts:structuredClone(defaultShifts),offices:[{id:'current',name:cloudOrg.name}],staffOffices:{}};
+ syncCloudShifts();
  const response=await fetch('blank-template.xlsx');if(!response.ok)throw Error('Excel様式を読み込めません。');
  await loadWorkbookBytes(new Uint8Array(await response.arrayBuffer()),'出勤簿.xlsx',true);
  if(!files||!sheets.length)throw Error('出勤簿様式を確認してください。');
@@ -28,9 +100,10 @@ async function cloudBuild(period,records,preferred){
  $('office').closest('label').hidden=true;$('staff').closest('label').hidden=!cloudAdmin();document.querySelector('.staff-nav').hidden=!cloudAdmin();
  $('upload').closest('details').hidden=!cloudAdmin();document.getElementById('legacyAttendanceLink')?.remove();if(cloudAdmin()){const p=document.createElement('p');p.id='legacyAttendanceLink';p.innerHTML='<strong>初回移行：</strong>旧版で入力済みのデータはまだ自動転送されません。<a href="https://kizuna-attendance-e77cd1.hideyuki062222.chatgpt.site" target="_blank" rel="noopener">旧KIZUNA出勤簿を開く</a> → 入力に使った端末でExcelを保存 → この画面で取り込んでください。過去月が複数ある場合は各月を保存してください。';$('upload').closest('details').prepend(p);}$('export').textContent=cloudAdmin()?'表示月・全スタッフのExcelを保存':'自分のExcelを保存';
  const staffManagementLink=document.querySelector('#cloudControls a[href="../staff/"]');if(staffManagementLink)staffManagementLink.hidden=!cloudAdmin();
+ showCloudShiftSettings();
  for(const [i,option]of [...$('staff').options].entries()){const person=cloudStaff[i];option.textContent=person.staff_name+(person.is_active?'':'（停止中）');}syncCalendarStaff();
  $('saveInfo').textContent='「変更を保存」でクラウドに保存します。年月・スタッフを確認してください。過去の旧版データは管理者によるExcel移行が必要です。';
- cloudReady=true;document.body.classList.add('attendance-ready');cloudBaseline=cloudSignature();cloudStatus('保存済みの内容を読み込みました。');$('cloudGate').hidden=true;$('cloudControls').hidden=false;
+ cloudReady=true;document.body.classList.add('attendance-ready');cloudBaseline=cloudSignature();cloudStatus('保存済みの出勤簿を読み込みました。'+(cloudShifts===null?'勤務パターンの読み込みは再読み込みでやり直せます。':''));$('cloudGate').hidden=true;$('cloudControls').hidden=false;
 }
 async function cloudLoad(period=cloudPeriod(),preferred){
  cloudLock(true);try{
@@ -38,7 +111,13 @@ async function cloudLoad(period=cloudPeriod(),preferred){
   if(!cloudAdmin())q=q.eq('linked_user_id',cloudUser.id).eq('is_active',true);
   cloudStaff=await cloudAll(q);if(!cloudStaff.length)throw Error('本人と職員の紐付けが未設定、または利用停止中です。管理者に職員管理の確認を依頼してください。');
   if(!cloudAdmin()&&cloudStaff.length!==1)throw Error('本人の職員情報を一意に確認できません。管理者に連絡してください。');
-  const records=await cloudAll(attendanceDBClient.from('attendance_months').select('*').eq('organization_id',cloudOrg.id).eq('period',period).order('staff_id'));
+  const [records,shifts]=await Promise.all([
+   cloudAll(attendanceDBClient.from('attendance_months').select('*').eq('organization_id',cloudOrg.id).eq('period',period).order('staff_id')),
+   cloudAll(shiftTable().select(shiftColumns).eq('organization_id',cloudOrg.id).order('id')).catch(()=>null)
+  ]);
+  cloudShifts=shifts;
+  for(const id of ['newShiftName','newShiftStart','newShiftEnd','newShiftBreak'])$(id).value=$(id).defaultValue;
+  $('newShiftDay').value='0';
   await cloudBuild(period,records,preferred);
  }catch(e){cloudReady=false;document.body.classList.remove('attendance-ready');$('work').hidden=true;$('cloudGate').hidden=false;$('cloudStatus').textContent=e.message;throw e;}finally{cloudLock(false);}
 }
@@ -71,7 +150,7 @@ const legacyExport=$('export').onclick;
 $('export').onclick=()=>{if(!cloudReady||cloudBusy)return;if(cloudDirty()&&!confirm('未保存の入力を含めてExcelに退避しますか？クラウド保存は別途必要です。'))return;legacyExport();};
 $('cloudPrint').onclick=()=>{
  if(!cloudReady||cloudBusy)return;const draft=cloudPayload().find(x=>x.staff===cloudPaths.get(current.path)).draft;const person=cloudStaff.find(s=>s.id===cloudPaths.get(current.path));
- $('printSheet').innerHTML=`<h1>出勤簿 ${esc(draft.year)}年${esc(draft.month)}月</h1><h2>${esc(person.staff_name)}</h2><p>${esc(person.office_label||cloudOrg.name)}</p><table style="width:100%;border-collapse:collapse" border="1"><thead><tr><th>日</th><th>勤務</th><th>始業</th><th>終業</th><th>休憩</th><th>区分</th><th>備考</th></tr></thead><tbody>${draft.rows.slice(0,size()).map((r,i)=>`<tr><td>${i+1}</td><td>${esc(settings.shifts[r.t]?.name||r.t)}</td><td>${r.s==null?'':hm(r.s)}</td><td>${r.e==null?'':(r.e>=1440?'翌':'')+hm(r.e%1440)}</td><td>${r.s==null?'':r.b}</td><td style="background:${rowYellow(r,'G')?'#ffff00':'white'}">${esc(r.g)}</td><td style="background:${rowYellow(r,'H')?'#ffff00':'white'}">${esc(r.h)}</td></tr>`).join('')}</tbody></table><p>${esc(draft.memo)}</p>`;window.print();
+ $('printSheet').innerHTML=`<h1>出勤簿 ${esc(draft.year)}年${esc(draft.month)}月</h1><h2>${esc(person.staff_name)}</h2><p>${esc(person.office_label||cloudOrg.name)}</p><table style="width:100%;border-collapse:collapse" border="1"><thead><tr><th>日</th><th>勤務</th><th>始業</th><th>終業</th><th>休憩</th><th>区分</th><th>備考</th></tr></thead><tbody>${draft.rows.slice(0,size()).map((r,i)=>`<tr><td>${i+1}</td><td>${r.t?esc(attendanceShiftLabel(r)):''}</td><td>${r.s==null?'':hm(r.s)}</td><td>${r.e==null?'':(r.e>=1440?'翌':'')+hm(r.e%1440)}</td><td>${r.s==null?'':r.b}</td><td style="background:${rowYellow(r,'G')?'#ffff00':'white'}">${esc(r.g)}</td><td style="background:${rowYellow(r,'H')?'#ffff00':'white'}">${esc(r.h)}</td></tr>`).join('')}</tbody></table><p>${esc(draft.memo)}</p>`;window.print();
 };
 window.addEventListener('beforeunload',e=>{if(cloudDirty()||cloudBusy){e.preventDefault();e.returnValue='';}});
 document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(a&&cloudDirty()&&!confirm('未保存の変更があります。破棄して移動しますか？'))e.preventDefault();});
