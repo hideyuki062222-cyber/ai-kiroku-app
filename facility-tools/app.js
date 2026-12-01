@@ -10,7 +10,7 @@
  async function requireFeature(f){await P.requireEdit(db,member,org,user.id,f,true);}
  async function run(fn){if(busy)return;busy=true;const controls=[...document.querySelectorAll('button,input,select,textarea')].map(e=>[e,e.disabled]);controls.forEach(([e])=>e.disabled=true);try{await fn();}catch(e){status('操作できませんでした。入力は残っています：'+e.message,true);}finally{busy=false;controls.forEach(([e,v])=>{if(e.isConnected&&e.disabled)e.disabled=v;});}}
  function leaving(){return !dirty||confirm('未保存の入力を破棄して移動しますか？');}
- function clientName(id){const c=clients.find(c=>c.id===id);return c?[c.room_number||c.code,c.display_name].filter(Boolean).join(' '):'利用者ID：'+id;}
+ function clientName(id){return NexiaClientDisplay.label(clients.find(c=>c.id===id));}
  function memberName(id){return displayName(id);}
  function historyHtml(rows){return '<details><summary>変更履歴（'+rows.length+'件）</summary>'+rows.map(h=>'<div class="history"><p>'+esc(stamp(h.occurred_at))+' ／ '+esc(memberName(h.actor))+'</p><p>'+esc(h.reason||h.operation||'')+'</p><pre>'+esc(JSON.stringify(h.previous||{visit_note:h.previous_visit,care_note:h.previous_care},null,2))+'</pre><p>変更後</p><pre>'+esc(JSON.stringify(h.next_record||{visit_note:h.visit_note,care_note:h.care_note},null,2))+'</pre></div>').join('')+'</details>';}
  async function load(){

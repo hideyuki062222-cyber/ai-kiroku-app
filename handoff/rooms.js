@@ -1,8 +1,8 @@
 /* Presentation-only room grouping. Resident IDs, entries and stored values stay intact. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.HandoffRooms=api;})(typeof globalThis==='object'?globalThis:this,()=>{
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('../client-display.js'));else root.HandoffRooms=factory(root.NexiaClientDisplay);})(typeof globalThis==='object'?globalThis:this,Display=>{
  'use strict';
  const natural=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
- const roomLabel=client=>String(client.room_number||'').normalize('NFKC').trim()||String(client.code||'').normalize('NFKC').trim();
+ const roomLabel=client=>Display.room(client).normalize('NFKC');
  function group(clients,entries){
   const groups=new Map(),byClient=new Map();
   for(const client of clients){

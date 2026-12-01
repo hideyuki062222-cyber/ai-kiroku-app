@@ -82,11 +82,11 @@
     loadScript('staffNameRequirementScript',BASE+'staff-name.js?v=20261112-1');
     loadStyle('brookCommonTheme',THEME);
     loadScript('adminLinkScript',BASE+'admin-link.js?v=20261112-1');
-    if(['record','assignment','cashbook'].includes(key)) loadScript('clientRoomUiScript',BASE+'client-room-ui.js?v=20261014-1');
+    if(key==='record') loadScript('clientRoomUiScript',BASE+'client-room-ui.js?v=20261201-client-display');
     if(key==='record'){
       lockAssignmentFlowButtons();
       loadScript('staffCompactScript',BASE+'staff-compact.js?v=20261014-2');
-      loadScript('recordSafetyScript',BASE+'record-safety.js?v=20261123-monthly-wording-1');
+      loadScript('recordSafetyScript',BASE+'record-safety.js?v=20261201-client-display');
       if(!window.__nexiaFactsMode)loadScript('careIntroScript',BASE+'care-intro-addon.js?v=20261028-1');
       if(assignmentFlowRequested()) loadScript('assignmentContextGuardScript',BASE+'assignment-context-guard.js?v=20261120-quality-1');
     }else if(key==='cashbook'){

@@ -22,7 +22,7 @@ function fmtDate(v){const d=new Date(v+"T12:00:00");return d.toLocaleDateString(
 
 function fmtTime(v){return new Date(v).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Tokyo"})}
 
-function clientLabel(c){return [c.room_number||c.code,c.display_name].filter(Boolean).join(" ")}
+const clientLabel=NexiaClientDisplay.label;
 
 function entryStaff(e){return e.source_label||staffName(e.created_by)}
 
@@ -465,8 +465,8 @@ function printPdf(){
    }).join("");
  }
  const printClients=allClients.filter(c=>c.is_active||entries.some(e=>e.client_id===c.id));
- const p1=printClients.filter(c=>["101","201","202","203","204","205","206","301","302"].includes((c.room_number||c.code)));
- const p2=printClients.filter(c=>!["101","201","202","203","204","205","206","301","302"].includes((c.room_number||c.code)));
+ const p1=printClients.filter(c=>["101","201","202","203","204","205","206","301","302"].includes(HandoffRooms.roomLabel(c)));
+ const p2=printClients.filter(c=>!["101","201","202","203","204","205","206","301","302"].includes(HandoffRooms.roomLabel(c)));
  const general=entries.filter(e=>e.scope==="general").map(entryHtml).join("")||"";
  const css='@page{size:A4 portrait;margin:7mm}body{font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",sans-serif;font-size:9.5pt;margin:0}h1{font-size:15pt;text-align:center;margin:0 0 5px}.page{min-height:270mm;page-break-after:always}.page:last-child{page-break-after:auto}.meta{font-size:8.5pt;color:#555;margin-bottom:5px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #555;padding:5px;vertical-align:top;min-height:20mm}th{width:23%;text-align:center}.night{color:#c32645;margin:2px 0}.day{color:#111;margin:2px 0}.remarks{border:1px solid #555;padding:6px;min-height:20mm;margin-top:-1px}.remarks b{display:block;margin-bottom:4px}';
  const page=(rows,n,remarks)=>'<section class="page"><h1>申し送り　'+esc(fmtDate(selectedDate))+'</h1><div class="meta">'+esc(organization?.name||"")+'　'+n+'ページ目</div><table>'+rows+'</table><div class="remarks"><b>（備考・全体申し送り）</b>'+remarks+'</div></section>';

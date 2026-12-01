@@ -176,7 +176,7 @@
       const {data:a,error}=await db.from('staff_assignments').select('id,organization_id,client_id,service_date,service_time,assigned_staff_name,memo').eq('id',id).single();
       if(error||!a)throw error||new Error('担当情報がありません');
       const [{data:c,error:ce},{data:s,error:se}]=await Promise.all([
-        db.from('clients').select('id,code,display_name').eq('id',a.client_id).eq('organization_id',a.organization_id).single(),
+        db.from('clients').select('id,code,room_number,display_name').eq('id',a.client_id).eq('organization_id',a.organization_id).single(),
         db.from('client_service_slots').select('label,service_contents').eq('organization_id',a.organization_id).eq('client_id',a.client_id).eq('service_time',a.service_time).maybeSingle()
       ]);
       if(ce||!c)throw ce||new Error('利用者情報がありません');
@@ -184,7 +184,7 @@
       const ctx={assignmentId:a.id,client:c.code,date:a.service_date,time:String(a.service_time||'').slice(0,5),staff:a.assigned_staff_name||'',memo:a.memo||'',label:s?.label||'',clientId:c.id,organizationId:a.organization_id};
       window.assignmentContext=ctx;
       const card=q('assignmentContextCard'),text=q('assignmentContextText');if(card)card.classList.remove('hidden');
-      if(text)text.textContent=`${ctx.date} ${ctx.time} / ${ctx.client}${c.display_name?' '+c.display_name:''} / 担当：${ctx.staff||'未設定'}${ctx.memo?' / メモ：'+ctx.memo:''}`;
+      if(text)text.textContent=`${ctx.date} ${ctx.time} / ${NexiaClientDisplay.label(c)} / 担当：${ctx.staff||'未設定'}${ctx.memo?' / メモ：'+ctx.memo:''}`;
       const userSel=q('user'),profileSel=q('profileUser');
       if(userSel&&[...userSel.options].some(o=>o.value===ctx.client))userSel.value=ctx.client;
       if(profileSel&&[...profileSel.options].some(o=>o.value===ctx.client)){profileSel.value=ctx.client;try{window.loadProfile?.()}catch(_e){}}

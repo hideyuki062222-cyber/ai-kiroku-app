@@ -10,7 +10,7 @@ const canResidents=()=>NexiaPermissions.can(S.members.find(m=>m.organization_id=
 const requireFeature=feature=>NexiaPermissions.requireEdit(db,S.members.find(m=>m.organization_id===S.org?.id),S.org,S.user.id,feature);
 const profile=id=>S.profiles.find(p=>p.client_id===id);
 const person=id=>S.clients.find(c=>c.id===id);
-const name=c=>[c?.room_number||c?.code||'',c?.display_name||'名前未設定'].join(' ');
+const name=NexiaClientDisplay.label;
 const entry=(id,d,m)=>S.map.get(C.key(id,d,m));
 const msg=(text,error=false)=>{$('notice').textContent=text;$('notice').className=error?'error':'';};
 const check=r=>{if(r.error)throw Error(r.error.message);return r.data;};

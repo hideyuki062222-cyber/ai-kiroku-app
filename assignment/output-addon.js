@@ -2,7 +2,7 @@
 const q=s=>document.querySelector(s), esc2=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 function fmt(t){return String(t||'').slice(0,5).replace(/^0/,'')}
 function mins(t){const [h,m]=String(t||'').slice(0,5).split(':').map(Number);return h*60+m}
-function clientText(c){return `${c.code}${c.display_name?` ${c.display_name}`:''}`}
+const clientText=NexiaClientDisplay.label;
 function addUi(){
  if(q('#assignmentOutputCard'))return;
  const actions=q('#reloadBtn')?.parentElement;
@@ -19,7 +19,7 @@ function addUi(){
 function fillClients(){
  if(typeof clients==='undefined'||!Array.isArray(clients))return false;
  const sel=q('#assignmentOutputClient');if(!sel)return false;
- const current=sel.value, sig=clients.map(c=>c.id).join('|');
+ const current=sel.value, sig=JSON.stringify(clients.map(c=>[c.id,clientText(c)]));
  if(sel.dataset.sig===sig)return clients.length>0;
  sel.dataset.sig=sig;sel.innerHTML=clients.map(c=>`<option value="${c.id}">${esc2(clientText(c))}</option>`).join('');
  if(current&&clients.some(c=>c.id===current))sel.value=current;else if(clients[0])sel.value=clients[0].id;

@@ -18,8 +18,8 @@ def test_record_requires_explicit_formal_save():
 
 def test_record_entrypoint_loads_current_safety_bundle():
     html = text("index.html")
-    assert "common-nav.js?v=20261123-monthly-wording-1" in html
-    assert "record-safety.js?v=20261123-monthly-wording-1" in text("common-nav.js")
+    assert "common-nav.js?v=20261201-client-display" in html
+    assert "record-safety.js?v=20261201-client-display" in text("common-nav.js")
     assert "担当情報をクラウドから安全に確認しています" in html
     assert 'q.get("client")' not in html
     assert 'q.get("memo")' not in html
@@ -134,14 +134,15 @@ def test_room_number_is_separate_from_resident_identity():
 def test_room_labels_are_loaded_across_shared_pages():
     common = text("common-nav.js")
     room_ui = text("client-room-ui.js")
-    handoff = text("handoff/index.html")
-    assert "client-room-ui.js?v=20261014-1" in common
-    assert "./app.js?v=" in handoff
-    assert "room_number" in text("handoff/app.js")
-    assert "room_number" in room_ui
-    assert "window.clientLabel=wrapped" in room_ui
+    assert "client-room-ui.js?v=20261201-client-display" in common
+    for page in ("index.html", "dashboard/index.html", "assignment/index.html",
+                 "cashbook/index.html", "manage/index.html", "handoff/index.html",
+                 "meals/index.html", "facility-tools/index.html"):
+        assert "client-display.js?v=20261201-1" in text(page)
+    assert "id,code,room_number,display_name" in text("dashboard/index.html")
     assert "clientAdminCard" in room_ui
     assert "利用者の入退居は事業所管理" in room_ui
+    assert "createTreeWalker" not in room_ui
 
 
 def test_legacy_integrated_pages_are_retired():

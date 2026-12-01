@@ -10,7 +10,7 @@ async function test(id,assignment='a1',fail=false){
  const d=new JSDOM('<select id="user"><option>102</option><option>101</option></select><div id="history"></div>',{url:'https://example.test/?from=record&record='+id+'&assignment='+assignment,runScripts:'outside-only',pretendToBeVisual:true}),w=d.window;
  let scrolled=null,queries=[];w.HTMLElement.prototype.scrollIntoView=function(){scrolled=this};
  const db={from:table=>{let filters=[];const q={select:()=>q,eq:(k,v)=>{filters.push(r=>r[k]===v);queries.push([table,k,v]);return q},not:(k,op,v)=>{filters.push(r=>r[k]!=v);return q},gte:(k,v)=>{filters.push(r=>r[k]>=v);return q},lt:(k,v)=>{filters.push(r=>r[k]<v);return q},order:()=>q,in:()=>q};const result=()=>({data:(table==='clients'?people:table==='care_records'?records:[]).filter(r=>filters.every(f=>f(r)))});q.range=async()=>result();q.maybeSingle=async()=>fail?{error:{message:'denied'}}:{data:result().data[0]||null};q.then=(yes,no)=>Promise.resolve(result()).then(yes,no);return q}};
- w.eval(fs.readFileSync('record-history.js','utf8'));await w.renderClientRecordHistory(db,{organization_id:'org'});await new Promise(r=>w.requestAnimationFrame(r));
+ w.eval(fs.readFileSync('client-display.js','utf8'));w.eval(fs.readFileSync('record-history.js','utf8'));await w.renderClientRecordHistory(db,{organization_id:'org'});await new Promise(r=>w.requestAnimationFrame(r));
  return {w,d,queries,scrolled};
 }
 (async()=>{
@@ -24,9 +24,9 @@ async function test(id,assignment='a1',fail=false){
  }
  // Exercise the actual dashboard renderer and its generated link.
  const html=fs.readFileSync('dashboard/index.html','utf8');const row=html.slice(html.indexOf('function assignmentRow('),html.indexOf('async function refresh()'));
- const d=new JSDOM('',{runScripts:'outside-only'}),w=d.window;w.eval("const esc=s=>String(s??'');const fmtDate=d=>d;const hhmm=t=>t.slice(0,5);const clientLabel=c=>c.code;"+row);
- const a={id:'a1',client_id:'c1',service_date:'2026-10-19',service_time:'09:00:00'},c=new Map([['c1',{code:'101'}]]);
+ const d=new JSDOM('',{runScripts:'outside-only'}),w=d.window;w.eval(fs.readFileSync('client-display.js','utf8'));w.eval("const esc=s=>String(s??'');const fmtDate=d=>d;const hhmm=t=>t.slice(0,5);const clientLabel=NexiaClientDisplay.label;"+row);
+ const a={id:'a1',client_id:'c1',service_date:'2026-10-19',service_time:'09:00:00'},c=new Map([['c1',{code:'resident-999-0123456789abcdef',room_number:'101',display_name:'架空利用者'}]]);
  const done=w.assignmentRow(a,records[1],c,new Map());assert(done.includes('記録を見る'));assert(done.includes('record=r2'));assert(!done.includes('AI記録作成'));
- const todo=w.assignmentRow(a,false,c,new Map());assert(todo.includes('AI記録作成'));assert(todo.includes('from=assignment'));assert(!todo.includes('記録を見る'));d.window.close();
+ const todo=w.assignmentRow(a,false,c,new Map());assert(todo.includes('AI記録作成'));assert(todo.includes('from=assignment'));assert(todo.includes('101 架空利用者'));assert(!todo.includes('resident-'));assert(!todo.includes('記録を見る'));d.window.close();
  console.log('PASS record deep links: exact ID, correct client/date, same-time records, legacy record, expansion, highlight, focus/scroll, denied/deleted/other-org/mismatched assignment, dashboard buttons');
 })().catch(e=>{console.error(e);process.exit(1)});
