@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#16345b">
 <title>申し送り | NEXIA</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261116-editor-1">
+<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261201-duty-day">
 </head>
 <body>
 <div id="auth" class="auth hidden">
@@ -51,7 +51,7 @@
 <main class="wrap">
   <section class="card">
     <div class="view-switch">
-      <button id="viewDayBtn" class="view-btn active" onclick="setViewMode('day')">📅 日付ごと</button>
+      <button id="viewDayBtn" class="view-btn active" onclick="setViewMode('day')">勤務日ごと</button>
       <button id="viewManageBtn" class="view-btn hidden" onclick="setViewMode('manage')">管理者の確認</button>
       <button id="viewClientBtn" class="view-btn" onclick="setViewMode('client')">👤 利用者ごと</button>
     </div>
@@ -67,11 +67,12 @@
       <label class="checkrow"><input id="includeArchived" type="checkbox" onchange="loadEntries()">保管済みも表示する</label>
       <p class="small">確認対象は、現在所属するログイン職員（投稿者を除く）です。各申し送りで全員の確認状況を開けます。</p>
     </div>
+    <p id="dutyPeriod" class="duty-period"></p>
     <div class="datebar">
       <button class="btn" onclick="moveDate(-1)">‹</button>
-      <input id="dateInput" type="date" onchange="changeDate(this.value)">
+      <input id="dateInput" type="date" aria-label="勤務日" onchange="changeDate(this.value)">
       <button class="btn" onclick="moveDate(1)">›</button>
-      <button class="btn" onclick="goToday()">今日</button>
+      <button class="btn" onclick="goToday()">現在の勤務日</button>
     </div>
     <div class="segment">
       <button id="shiftAll" class="seg active" onclick="setShift('all')">すべて</button>
@@ -90,16 +91,24 @@
 
   <div id="operationStatus" class="operation-status" role="status" hidden></div>
   <div id="dayModeArea">
+  <div class="duty-list-controls">
+    <div class="filters" role="group" aria-label="一覧の表示方法">
+      <button id="listLayoutBtn" class="chip active" type="button" aria-pressed="true" onclick="setDayLayout('list')">申し送り一覧</button>
+      <button id="roomsLayoutBtn" class="chip" type="button" aria-pressed="false" onclick="setDayLayout('rooms')">部屋一覧</button>
+    </div>
+    <select id="listClient" aria-label="利用者で絞り込む" onchange="render()"></select>
+  </div>
+  <div id="dutyList"></div>
+  <div id="byRoom" class="hidden">
   <section class="generalbox">
     <div id="generalList"></div>
   </section>
 
   <section class="card">
-    <div class="row between"><strong>部屋一覧</strong><select id="listClient" aria-label="利用者で絞り込む" onchange="render()"></select></div>
     <p class="room-help small">部屋をタップして展開。「すべて」で全部屋表示。退去済みの記録は「利用者ごと」へ。</p>
     <div id="clientList"></div>
   </section>
-
+  </div>
   </div>
 
   <section id="clientModeArea" class="card hidden">
@@ -150,6 +159,7 @@
  <div class="sheet">
   <div class="row between"><h2>申し送り入力</h2><button class="close" aria-label="申し送り入力を閉じる" onclick="closeEntry()">×</button></div>
   <div class="field"><label class="client-select-label">👤 利用者を選択</label><select id="entryClient" aria-label="利用者を選択"></select><button id="entryClientButton" type="button" class="client-picker-button" onclick="openClientPicker()"><span id="entryClientButtonText">利用者を選ぶ</span><span class="client-picker-arrow">›</span></button><div class="client-select-help">この大きなボタンをタップして選択してください</div><div class="quicknote">「全体申し送り・備考」を選ぶと、事業所全体への連絡になります。</div></div>
+  <p id="entryDutyPeriod" class="duty-period"></p>
   <div class="field"><label>勤務区分</label><div class="segment"><button id="entryDay" class="seg active" onclick="setEntryShift('day')">☀ 日勤</button><button id="entryNight" class="seg night" onclick="setEntryShift('night')">☾ 夜勤</button><span></span></div></div>
   <details id="dueOptions" class="field"><summary>対応日・時刻（任意）</summary><div class="duebox"><input id="dueDate" type="date" aria-label="対応日"><input id="dueTime" type="time" aria-label="対応時刻"></div><div class="quicknote">対応日を設定すると、未完了の間は次の日・次の勤務にも残ります。</div></details>
   <div class="field"><label for="entryBody">申し送り内容</label><textarea id="entryBody" maxlength="500" placeholder="次の勤務者に伝える内容を入力" oninput="bodyCount()"></textarea><div id="bodyCounter" class="counter">0/500</div></div>
@@ -213,5 +223,19 @@
 </div>
 
 <dialog id="actionDialog" aria-labelledby="actionTitle"><form id="actionForm"><h2 id="actionTitle">対応完了</h2><p id="actionDescription"></p><label for="actionNote">対応内容（任意・300文字まで）</label><textarea id="actionNote" maxlength="300" rows="3"></textarea><div class="row"><button type="button" onclick="closeAction()">キャンセル</button><button id="actionSave" type="submit" class="btn primary">保存する</button></div><p id="actionStatus" role="status"></p></form></dialog>
-<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261115-1"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261201-client-display"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
+<dialog id="contentDialog" aria-labelledby="contentTitle">
+  <form id="contentForm">
+    <h2 id="contentTitle"></h2>
+    <p id="contentTarget" class="small"></p>
+    <p id="contentDescription" class="content-context"></p>
+    <label for="contentText" id="contentLabel"></label>
+    <textarea id="contentText" rows="5" required></textarea>
+    <div class="row">
+      <button type="button" onclick="closeContent()">キャンセル</button>
+      <button id="contentSave" type="submit" class="btn primary">保存する</button>
+    </div>
+    <p id="contentStatus" role="status"></p>
+  </form>
+</dialog>
+<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261201-duty-day"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
 </body></html>
