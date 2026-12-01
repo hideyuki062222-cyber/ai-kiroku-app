@@ -194,11 +194,15 @@ async function scenario(browser,viewport,name){
   await admin.locator('#includeArchived').check();await admin.waitForFunction(()=>loaded===true);await managed(N).getByRole('button',{name:'保管から戻す',exact:true}).click();await admin.waitForFunction(id=>entries.find(e=>e.id===id)?.archived===false,N);
   // Staff can supplement another author's entry; a correction remains attributable.
   await one.locator('#listLayoutBtn').click();
+  await one.locator('#reloadEntries').click();await one.waitForFunction(()=>loaded===true);
   assert.equal(await card(N).getByRole('button',{name:'本文を訂正'}).count(),0);
   await card(N).getByRole('button',{name:'補足を追加'}).click();
+  const changed=tables.handoff_entries.find(e=>e.id===N);
+  changed.workflow_revision++;
+  event(changed,'reopened',ADMIN,uuid(eventSeq++),'別画面で状態が更新されました',changed.workflow_revision);
   await one.locator('#contentText').fill('翌朝の補足を追記しました');
   await one.locator('#contentSave').click();
-  await one.locator('#contentStatus').getByText('最新の申し送りを開き直してください。',{exact:false}).waitFor();
+  await one.waitForFunction(()=>document.getElementById('contentStatus').textContent.includes('最新の申し送りを開き直してください。'));
   assert.equal(await one.locator('#contentText').inputValue(),'翌朝の補足を追記しました','concurrent changes retain the text for retry');
   await one.locator('#contentDialog').getByRole('button',{name:'キャンセル'}).click();
   await card(N).getByRole('button',{name:'補足を追加'}).click();
