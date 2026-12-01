@@ -25,6 +25,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
   const d=new JSDOM('<input name="serviceContent" value="起床介助" type="checkbox" checked><input name="serviceContent" value="食事介助" type="checkbox"><input name="serviceContent" value="口腔ケア" type="checkbox"><div id="assignmentContextText"></div>',{url:'https://example.test/?from=assignment&assignment=a1&returnDashboard=return-test&noise=drop-me',runScripts:'outside-only'}),v=d.window;
   const a={id:'a1',organization_id:'o1',client_id:'c1',service_time:'09:00:00',service_date:'2026-10-20'};
   v.db={from:table=>{const q={select:()=>q,eq:()=>q,single:async()=>({data:table==='clients'?{id:'c1',code:'101'}:a}),maybeSingle:async()=>({data:{label:'起床',service_contents:contents}})};return q}};
+  v.eval(fs.readFileSync('client-display.js','utf8'));
   v.eval('function q(id){return document.getElementById(id)} function getDb(){return window.db}');
   const js=fs.readFileSync('record-safety.js','utf8');const start=js.indexOf('  function applyServiceLabel('),end=js.indexOf('\n  async function ',js.indexOf('  async function loadTrustedAssignmentContext(')+10);
   // Include exactly the two function declarations, before the next function.
