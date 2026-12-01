@@ -198,6 +198,12 @@ async function scenario(browser,viewport,name){
   await card(N).getByRole('button',{name:'補足を追加'}).click();
   await one.locator('#contentText').fill('翌朝の補足を追記しました');
   await one.locator('#contentSave').click();
+  await one.locator('#contentStatus').getByText('最新の申し送りを開き直してください。',{exact:false}).waitFor();
+  assert.equal(await one.locator('#contentText').inputValue(),'翌朝の補足を追記しました','concurrent changes retain the text for retry');
+  await one.locator('#contentDialog').getByRole('button',{name:'キャンセル'}).click();
+  await card(N).getByRole('button',{name:'補足を追加'}).click();
+  await one.locator('#contentText').fill('翌朝の補足を追記しました');
+  await one.locator('#contentSave').click();
   await card(N).locator('.supplement').getByText('翌朝の補足を追記しました').waitFor();
   assert.equal(await card(N).locator('.note-body').innerText(),'通常の申し送り');
   await admin.locator('#reloadEntries').click();await admin.waitForFunction(()=>loaded===true);
