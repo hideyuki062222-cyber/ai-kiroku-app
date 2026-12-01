@@ -85,6 +85,24 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
 /* Scannable duty-day list. Room navigation is available as a second layout. */
 .duty-period{margin:.5rem 0;color:var(--navy);font-weight:700;font-size:.9rem}
 .duty-period:empty{display:none}
+/* Keep the report in view while leaving all the existing date and filter controls available. */
+.report-view #handoffControls{padding:.65rem .8rem;margin-bottom:.6rem}
+.report-view .duty-date-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem .65rem;margin:.45rem 0}
+.report-view .duty-period{margin:0}
+.report-view .metric-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:.28rem;margin:.45rem 0}
+.report-view .metric-grid button{display:flex;align-items:center;justify-content:center;gap:.4rem;padding:.25rem .35rem;text-align:center}
+.report-view .metric-grid strong{font-size:1.2rem}
+.report-view .metric-grid span{font-size:.76rem}
+.report-view .rule-help,.report-view #fAll.active{display:none}
+.report-view #summary{margin-top:.25rem}
+.report-view .duty-list-controls{margin:.5rem 0}
+@media(max-width:520px){
+ .report-view .duty-date-controls,.report-view .datebar{justify-content:flex-start}
+ .report-view .datebar{gap:.28rem}
+ .report-view .datebar .btn{padding:.35rem .5rem}
+ .report-view .datebar input{width:8.4rem}
+ .report-view .metric-grid button{flex-direction:column;gap:0}
+}
 .duty-list-controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.65rem;margin:.75rem 0}
 .duty-list-controls select{min-width:0;max-width:100%;min-height:42px}
 .duty-group{margin:1rem 0 1.4rem}
@@ -92,14 +110,36 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
 .duty-night h3{background:#ede9f8;color:#43307a}
 .duty-carry h3{background:#fff1d6;color:#694600}
 .duty-group h3 span{margin-left:.45rem;font-size:.78rem;font-weight:500}
-.duty-group .handoff-note{margin:0 0 .45rem;padding:.65rem .8rem}
-.duty-group .note-head{align-items:baseline;gap:.25rem .7rem}
-.duty-group .note-head strong{min-width:0;overflow-wrap:anywhere}
-.duty-group .note-head span{font-size:.78rem}
-.duty-group .client-meta:empty{display:none}
-.duty-group .entry-statuses,.duty-group .note-actions{margin:.32rem 0}
-.duty-group .entry-details{margin-top:.3rem}
+/* Report layout: a heading per resident, with actions on each note. */
+.duty-resident{margin:.65rem 0 .95rem}
+.duty-resident>h4{margin:0;padding:.32rem .7rem;background:#e8f3ef;color:#173d39;font-size:1rem;overflow-wrap:anywhere}
+.duty-entry{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:.3rem .65rem;padding:.45rem .65rem;border-bottom:1px solid var(--line);background:#fff}
+.duty-entry.important-note{border-left:3px solid #af3c36;background:#fffbf8}
+.duty-entry-text{min-width:0}
+.duty-entry .client-meta{margin:0 0 .2rem}
+.duty-entry .client-meta:empty{display:none}
+.duty-entry .badge{font-size:.78rem}
+.duty-entry .note-body{margin:0;line-height:1.55}
 .duty-group .note-body,.supplement p,.correction-history p,.content-context{white-space:pre-wrap;overflow-wrap:anywhere}
+.duty-attribution{margin:.12rem 0 0;color:var(--muted);font-size:.78rem;overflow-wrap:anywhere}
+.duty-entry-actions{display:flex;flex-wrap:wrap;gap:.35rem}
+.duty-action{display:grid;place-content:center;gap:2px;min-height:44px;padding:3px 9px;text-align:center;border:1px solid #cadad9;border-radius:7px;background:#f6faf9;color:#254e52;line-height:1.18}
+.duty-action:hover{border-color:#37777b}
+.duty-action strong{font-size:.84rem}
+.duty-action span{font-size:.73rem;text-decoration:underline;text-underline-offset:2px}
+.duty-action.done{background:#e9f6ef;border-color:#abd0ba;color:#175c3c}
+.duty-entry>.entry-details{justify-self:end;margin:0;border:0}
+.duty-entry>.entry-details>summary{min-height:44px;padding:.65rem 3px;font-size:.85rem}
+.duty-entry>.entry-details[open]{grid-column:1/-1;justify-self:stretch;border-top:1px solid var(--line)}
+@media(max-width:720px){
+ .duty-entry{grid-template-columns:minmax(0,1fr) auto}
+ .duty-entry-text{grid-column:1/-1}
+}
+@media print{
+ .duty-resident>h4{break-after:avoid}
+ .duty-entry{display:block;break-inside:avoid}
+ .duty-entry>.entry-details{display:none}
+}
 .note-actions.content-actions{margin:.35rem 0}
 .supplement{padding:.45rem .65rem;margin:.45rem 0;background:#f1f5fa;border-left:3px solid #8fa8c3;border-radius:4px}
 .supplement span{font-size:.78rem;color:var(--muted)}
@@ -114,5 +154,5 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
  .duty-list-controls{align-items:stretch}
  .duty-list-controls .filters{flex:1 1 100%}
  .duty-list-controls select{width:100%}
- .duty-group .handoff-note{padding:.65rem}
+ .duty-entry{padding:.35rem .5rem}
 }

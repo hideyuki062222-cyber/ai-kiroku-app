@@ -252,10 +252,15 @@ function rangeForView(){
  if(viewMode==='client')return {from:Rules.moveDay(selectedDate,1-historyDays),to:selectedDate};
  return {from:selectedDate,to:selectedDate};
 }
-async function loadEntries(){
+async function loadEntries({keepList=false}={}){
  if(!membership)return;const version=++loadVersion,org=organization.id,{from,to}=rangeForView();
  $('dutyPeriod').textContent=viewMode==='manage'?'':dutyPeriod(selectedDate);
- loaded=false;for(const id of ['dutyList','generalList','clientList','clientTimeline'])$(id).replaceChildren();for(const key of ['Unread','Important','Carry','Overdue'])$('count'+key).textContent='—';$('summary').textContent='最新の申し送りと確認履歴を読み込み中…';$('reloadEntries').disabled=true;
+ loaded=false;
+ if(!keepList){
+  for(const id of ['dutyList','generalList','clientList','clientTimeline'])$(id).replaceChildren();
+  for(const key of ['Unread','Important','Carry','Overdue'])$('count'+key).textContent='—';
+ }
+ $('summary').textContent='最新の申し送りと確認履歴を読み込み中…';$('reloadEntries').disabled=true;
  if(!from||!to||from>to){$('summary').textContent='開始日と終了日を確認してください。';$('reloadEntries').disabled=false;return;}
  try{
   const base=()=>db.from('handoff_entries').select('*').eq('organization_id',org);
@@ -321,13 +326,37 @@ function supplementHtml(e){
  return !notes.length?'':'<div class="entry-supplements">'+notes.map(a=>`<div class="supplement"><div><strong>補足</strong> <span>${esc(actorLabel(a))} · ${esc(timestamp(a.occurred_at))}</span></div><p>${esc(a.note)}</p></div>`).join('')+'</div>';
 }
 const canCorrect=e=>e.created_by===session.user.id||membership.role==='admin';
-function entryCard(e){
+function dutyActions(e,mine,busy){
+ if(e.archived)return '';
+ const confirmStatus=mine?'✓ 確認済み':e.created_by===session.user.id?'自分の投稿':'未確認';
+ const workStatus=e.resolved?'✓ 対応済み':'未対応';
+ const disabled=busy?'disabled':'';
+ return `<div class="duty-entry-actions no-print" aria-label="確認と対応">
+   <button type="button" class="duty-action ${mine?'done':''}" data-list-action="confirm" onclick="toggleConfirm('${e.id}',${mine})" ${disabled}>
+    <strong>${confirmStatus}</strong><span>${mine?'取り消す':'確認する'}</span>
+   </button>
+   <button type="button" class="duty-action ${e.resolved?'done':''}" data-list-action="complete" onclick="openAction('${e.id}','${e.resolved?'reopened':'completed'}')" ${disabled}>
+    <strong>${workStatus}</strong><span>${e.resolved?'再開する':'対応する'}</span>
+   </button>
+ </div>`;
+}
+function entryCard(e,compact=false){
  const client=allClients.find(c=>c.id===e.client_id),own=receiptFor(e.id),mine=Rules.active(own),busy=busyEntries.has(e.id),canArchive=e.created_by===session.user.id||canManage();
  const primary=e.archived?'':`<div class="note-actions primary-actions no-print" aria-label="主な操作"><button class="mini ${mine?'done':''}" data-primary-action="confirm" ${mine?'disabled aria-label="確認済み"':`onclick="toggleConfirm('${e.id}',false)" ${busy?'disabled':''}`}>${mine?'✓ 確認済み':'確認しました'}</button><button class="mini ${e.resolved?'done':'primary'}" data-primary-action="complete" ${e.resolved?'disabled aria-label="対応済み"':`onclick="openAction('${e.id}','completed')" ${busy?'disabled':''}`}>${e.resolved?'✓ 対応済み':'対応しました'}</button></div>`;
  const contentActions=e.archived?'':`<button class="mini" onclick="openContent('${e.id}','supplemented')" ${busy?'disabled':''}>補足を追加</button>${canCorrect(e)?`<button class="mini" onclick="openContent('${e.id}','corrected')" ${busy?'disabled':''}>本文を訂正</button>`:''}`;
  const corrected=activityRows.some(a=>a.entry_id===e.id&&a.action==='corrected');
- const secondary=e.archived?(canArchive?`<button class="mini" onclick="transition('${e.id}','restored')" ${busy?'disabled':''}>保管から戻す</button>`:''):`${mine?`<button class="mini" onclick="toggleConfirm('${e.id}',true)" ${busy?'disabled':''}>確認を取り消す</button>`:''}${e.resolved?`<button class="mini" onclick="openAction('${e.id}','reopened')" ${busy?'disabled':''}>対応を再開する</button>`:''}${!e.resolved&&!Rules.carry(e)?`<button class="mini" onclick="transition('${e.id}','carry')" ${busy?'disabled':''}>次の勤務にも残す</button>`:''}${canArchive?`<button class="mini archive-button" onclick="archiveEntry('${e.id}')" ${busy?'disabled':''}>保管する</button>`:''}`;
- return `<article class="note handoff-note ${e.is_important?'important-note ':''}${isUnread(e)?'unread-note ':''}${Rules.carry(e)?'carry ':''}${e.shift==='night'?'night':''}" data-entry-id="${esc(e.id)}"><div class="note-head"><strong>${e.scope==='general'?'全体申し送り':esc(client?clientLabel(client):'退去済み・名称不明の利用者')}</strong><span>${e.shift==='night'?'夜勤':'日勤'} · ${esc(Rules.entryDay(e))}</span></div><div class="client-meta">${e.is_important?'<span class="badge red">重要</span>':''}${Rules.carry(e)?'<span class="badge amber">継続中</span>':''}${e.archived?'<span class="badge">保管済み</span>':''}${dueBadge(e)}${corrected?'<span class="badge">訂正あり</span>':''}</div><div class="entry-statuses" aria-label="確認と対応の状態"><span class="state-chip ${mine?'complete':'pending'}">${mine?'✓ 自分は確認済み':e.created_by===session.user.id?'自分の投稿':'自分は未確認'}</span><span class="state-chip ${e.resolved?'complete':'pending'}">${e.resolved?'✓ 対応済み':'未対応'}</span></div><div class="note-body">${esc(e.body)}</div>${supplementHtml(e)}<p class="small">投稿：${esc(staffName(e.created_by))} · ${esc(timestamp(e.created_at))}${e.source_label?' · 出典 '+esc(e.source_label):''}</p>${primary}${contentActions?`<div class="note-actions content-actions no-print">${contentActions}</div>`:''}<details class="entry-details" data-entry-details="${esc(e.id)}" ${expandedEntries.has(e.id)?'open':''}><summary>詳細を見る</summary><div class="entry-details-content">${secondary?`<div class="note-actions secondary-actions no-print">${secondary}</div>`:''}${receiptHtml(e)}${eventHtml(e)}</div></details></article>`;
+ const secondary=e.archived?(canArchive?`<button class="mini" onclick="transition('${e.id}','restored')" ${busy?'disabled':''}>保管から戻す</button>`:''):`${!compact&&mine?`<button class="mini" onclick="toggleConfirm('${e.id}',true)" ${busy?'disabled':''}>確認を取り消す</button>`:''}${!compact&&e.resolved?`<button class="mini" onclick="openAction('${e.id}','reopened')" ${busy?'disabled':''}>対応を再開する</button>`:''}${!e.resolved&&!Rules.carry(e)?`<button class="mini" onclick="transition('${e.id}','carry')" ${busy?'disabled':''}>次の勤務にも残す</button>`:''}${canArchive?`<button class="mini archive-button" onclick="archiveEntry('${e.id}')" ${busy?'disabled':''}>保管する</button>`:''}`;
+ const badges=`<div class="client-meta">${e.is_important?'<span class="badge red">重要</span>':''}${Rules.carry(e)?'<span class="badge amber">継続中</span>':''}${e.archived?'<span class="badge">保管済み</span>':''}${dueBadge(e)}${corrected?'<span class="badge">訂正あり</span>':''}</div>`;
+ const body=`<div class="note-body">${esc(e.body)}</div>${supplementHtml(e)}`;
+ const attribution=`${esc(staffName(e.created_by))} · ${esc(timestamp(e.created_at))}${e.source_label?' · 出典 '+esc(e.source_label):''}`;
+ const detailsActions=compact?contentActions+secondary:secondary;
+ const details=`<details class="entry-details" data-entry-details="${esc(e.id)}" ${expandedEntries.has(e.id)?'open':''}><summary>${compact?'詳細':'詳細を見る'}</summary><div class="entry-details-content">${detailsActions?`<div class="note-actions secondary-actions no-print">${detailsActions}</div>`:''}${receiptHtml(e)}${eventHtml(e)}</div></details>`;
+ const tone=`${e.is_important?'important-note ':''}${isUnread(e)?'unread-note ':''}${Rules.carry(e)?'carry ':''}${e.shift==='night'?'night':''}`;
+ if(compact)return `<article class="duty-entry ${tone}" data-entry-id="${esc(e.id)}">
+  <div class="duty-entry-text">${badges}${body}<p class="duty-attribution">${attribution}</p></div>
+  ${dutyActions(e,mine,busy)}${details}
+ </article>`;
+ return `<article class="note handoff-note ${tone}" data-entry-id="${esc(e.id)}"><div class="note-head"><strong>${e.scope==='general'?'全体申し送り':esc(client?clientLabel(client):'退去済み・名称不明の利用者')}</strong><span>${e.shift==='night'?'夜勤':'日勤'} · ${esc(Rules.entryDay(e))}</span></div>${badges}<div class="entry-statuses" aria-label="確認と対応の状態"><span class="state-chip ${mine?'complete':'pending'}">${mine?'✓ 自分は確認済み':e.created_by===session.user.id?'自分の投稿':'自分は未確認'}</span><span class="state-chip ${e.resolved?'complete':'pending'}">${e.resolved?'✓ 対応済み':'未対応'}</span></div>${body}<p class="small">投稿：${attribution}</p>${primary}${contentActions?`<div class="note-actions content-actions no-print">${contentActions}</div>`:''}${details}</article>`;
 }
 function roomFlags(list){
  const counts={unread:list.filter(isUnread).length,important:list.filter(e=>e.is_important).length,carry:list.filter(Rules.carry).length,overdue:list.filter(e=>Rules.overdue(e)).length};
@@ -335,16 +364,33 @@ function roomFlags(list){
 }
 function roomHtml(room,general=false){
  const {counts,html}=roomFlags(room.entries),names=general?'全体申し送り・備考':room.clients.map(c=>c.display_name||'氏名未設定').join('・')||'入居者登録なし';
- return `<details class="room-group ${general?'general-group ':''}${counts.unread?'has-unread ':''}${counts.important?'has-important ':''}${counts.carry?'has-carry ':''}" data-room-key="${esc(room.key)}" ${expandedRooms.has(room.key)?'open':''}><summary><strong class="room-number">${general?'全体':esc(room.room||'未設定')}</strong><span class="room-names">${esc(names)}</span><span class="room-count">${room.entries.length?room.entries.length+'件':'なし'}</span>${html?`<span class="room-flags">${html}</span>`:''}</summary><div class="room-content">${room.entries.map(entryCard).join('')||'<p class="empty">'+(general||room.clients.length?'この日・勤務区分の申し送りはありません。':'入居中の利用者登録がありません。過去の記録は「利用者ごと」で確認できます。')+'</p>'}<div class="room-add no-print">${general?`<button class="btn" onclick="openEntry('__general__')">＋ 全体申し送り</button>`:room.clients.map(c=>`<button class="btn" onclick="openEntry('${c.id}')">＋ ${esc(c.display_name||'利用者')}の申し送り</button>`).join('')}</div></div></details>`;
+ return `<details class="room-group ${general?'general-group ':''}${counts.unread?'has-unread ':''}${counts.important?'has-important ':''}${counts.carry?'has-carry ':''}" data-room-key="${esc(room.key)}" ${expandedRooms.has(room.key)?'open':''}><summary><strong class="room-number">${general?'全体':esc(room.room||'未設定')}</strong><span class="room-names">${esc(names)}</span><span class="room-count">${room.entries.length?room.entries.length+'件':'なし'}</span>${html?`<span class="room-flags">${html}</span>`:''}</summary><div class="room-content">${room.entries.map(e=>entryCard(e)).join('')||'<p class="empty">'+(general||room.clients.length?'この日・勤務区分の申し送りはありません。':'入居中の利用者登録がありません。過去の記録は「利用者ごと」で確認できます。')+'</p>'}<div class="room-add no-print">${general?`<button class="btn" onclick="openEntry('__general__')">＋ 全体申し送り</button>`:room.clients.map(c=>`<button class="btn" onclick="openEntry('${c.id}')">＋ ${esc(c.display_name||'利用者')}の申し送り</button>`).join('')}</div></div></details>`;
 }
 function dutyPeriod(day){
  return fmtDate(day)+' 9:30 〜 '+fmtDate(Rules.moveDay(day,1))+' 9:30';
+}
+function dutyResident(client,entries){
+ const title=client?clientLabel(client):'全体申し送り';
+ const ordered=[...entries].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id.localeCompare(b.id));
+ return `<section class="duty-resident"><h4>${esc(title)}</h4>${ordered.map(e=>entryCard(e,true)).join('')}</section>`;
+}
+function dutyResidents(entries){
+ const general=entries.filter(e=>e.scope==='general');
+ const sections=general.length?[dutyResident(null,general)]:[];
+ for(const room of HandoffRooms.group(clients,entries)){
+  if(!room.entries.length)continue;
+  for(const client of room.clients){
+   const records=room.entries.filter(e=>e.client_id===client.id);
+   if(records.length)sections.push(dutyResident(client,records));
+  }
+ }
+ return sections.join('');
 }
 function renderDutyList(list){
  const groups={day:[],night:[],carry:[]};
  for(const entry of list)groups[Rules.entryDay(entry)<selectedDate?'carry':entry.shift==='night'?'night':'day'].push(entry);
  $('dutyList').innerHTML=[['day','日勤','9:30〜17:30'],['night','夜勤','17:30〜翌9:30'],['carry','前の勤務日から継続中','']]
-   .filter(([key])=>groups[key].length).map(([key,label,hours])=>`<section class="duty-group duty-${key}"><h3>${label} <span>${hours}</span></h3>${groups[key].map(entryCard).join('')}</section>`).join('')||'<p class="empty">該当する申し送りはありません。</p>';
+   .filter(([key])=>groups[key].length).map(([key,label,hours])=>`<section class="duty-group duty-${key}"><h3>${label}${hours?` <span>${hours}</span>`:''}</h3>${dutyResidents(groups[key])}</section>`).join('')||'<p class="empty">該当する申し送りはありません。</p>';
 }
 function setDayLayout(layout){
  dayLayout=layout;
@@ -367,6 +413,7 @@ document.addEventListener('toggle',event=>{
 },true);
 
 function render(){
+ document.querySelector('.wrap').classList.toggle('report-view',viewMode==='day'&&dayLayout==='list');
  if(!loaded)return;
  const base=visibleEntries(true),list=visibleEntries(),counts={Unread:base.filter(e=>viewMode==='manage'?Rules.awaiting(e,staffMembers,receiptRows).length>0:isUnread(e)).length,Important:base.filter(e=>e.is_important).length,Carry:base.filter(Rules.carry).length,Overdue:base.filter(e=>Rules.overdue(e)).length};
  for(const [key,count]of Object.entries(counts))$('count'+key).textContent=count;
@@ -389,7 +436,7 @@ function render(){
    $('clientList').replaceChildren();
    renderDutyList(list);
   }
- }else $('clientTimeline').innerHTML=list.map(entryCard).join('')||'<p class="empty">該当する申し送りはありません。</p>';
+ }else $('clientTimeline').innerHTML=list.map(e=>entryCard(e)).join('')||'<p class="empty">該当する申し送りはありません。</p>';
 }
 function setViewMode(mode){
  if(mode==='manage'&&!canManage())return;
@@ -497,7 +544,7 @@ $('contentForm').onsubmit=async event=>{
   if(data?.entry?.id!==entry.id||data.entry.organization_id!==draft.org||!data.event_id)throw Error('保存先を確認できません。');
   if(contentDraft!==draft)return;
   contentDraft=null;$('contentDialog').close();
-  await loadEntries();
+  await loadEntries({keepList:true});
   savedFeedback(draft.action==='corrected'?'訂正を保存しました。':'補足を保存しました。',data.entry);
  }catch(error){
   if(contentDraft!==draft)return;
@@ -514,8 +561,8 @@ async function toggleConfirm(id,isOn){
  try{
   const {data,error}=await db.rpc('handoff_confirm_current',request);if(error)throw error;
   if(data?.organization_id!==organization.id||data?.entry_id!==id||data?.user_id!==session.user.id)throw Error('確認の保存先を確認できません。');
-  pendingRequests.delete(key);await loadEntries();
- }catch(error){if(error.message==='confirmation_conflict'){pendingRequests.delete(key);await loadEntries();}alert(errorText(error));}
+  pendingRequests.delete(key);await loadEntries({keepList:true});
+ }catch(error){if(error.message==='confirmation_conflict'){pendingRequests.delete(key);await loadEntries({keepList:true});}alert(errorText(error));}
  finally{busyEntries.delete(id);render();}
 }
 function openAction(id,action){
@@ -544,7 +591,7 @@ async function transition(id,action,note='',draft=null){
  try{
   const {data,error}=await db.rpc('handoff_transition',request);if(error)throw error;
   if(data?.entry?.id!==id||data.entry.organization_id!==organization.id||!Number.isSafeInteger(data.entry.workflow_revision))throw Error('対応の保存先を確認できません。');
-  pendingRequests.delete(key);await loadEntries();savedFeedback(actionLabels[action]+'を保存しました。',data.entry);return true;
+  pendingRequests.delete(key);await loadEntries({keepList:true});savedFeedback(actionLabels[action]+'を保存しました。',data.entry);return true;
  }catch(error){
   if(['workflow_conflict','entry_archived','entry_not_found'].includes(error.message)){pendingRequests.delete(key);if(draft)draft.stale=true;await loadEntries();}
   if(draft)$('actionStatus').textContent=errorText(error)+(draft.stale?' 一度閉じて最新の状態から開き直してください。':' 入力は残しています。');else alert(errorText(error));
