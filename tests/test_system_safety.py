@@ -61,7 +61,11 @@ def test_handoff_workflow_writes_use_atomic_rpcs():
     app = text("handoff/app.js")
     assert "revoke update,delete on public.handoff_entries from authenticated" in sql
     assert "revoke insert,update,delete on public.handoff_confirmations" in sql
-    assert "handoff_set_confirmation" in app and "handoff_transition" in app
+    content_sql = text("supabase/migrations/20261201150000_handoff_duty_days_and_content.sql")
+    assert "handoff_confirm_current" in app and "handoff_transition" in app
+    assert "handoff_change_content" in app
+    assert "private.handoff_set_confirmation(" in content_sql
+    assert "previous_body" in content_sql and "revised_body" in content_sql
     assert "p_expected_revision" in app and "p_request_id" in app
     assert "password.length<12" in app
 

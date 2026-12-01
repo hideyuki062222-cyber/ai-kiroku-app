@@ -81,3 +81,38 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
 
 /* Editor settings use the same readable controls as the main workflows. */
 #quickEditDialog label{display:grid;gap:6px;margin:12px 0;font-size:16px}#quickEditDialog input,#quickEditDialog select{width:100%;min-width:0;min-height:44px;font-size:16px;padding:9px;border:1px solid var(--line);border-radius:9px}.quick-manage-item{max-width:100%;border-radius:12px;overflow-wrap:anywhere;flex-wrap:wrap}.quick-manage-item button{min-height:44px;min-width:44px;font-size:14px;flex-shrink:0}
+
+/* Scannable duty-day list. Room navigation is available as a second layout. */
+.duty-period{margin:.5rem 0;color:var(--navy);font-weight:700;font-size:.9rem}
+.duty-period:empty{display:none}
+.duty-list-controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.65rem;margin:.75rem 0}
+.duty-list-controls select{min-width:0;max-width:100%;min-height:42px}
+.duty-group{margin:1rem 0 1.4rem}
+.duty-group h3{margin:0 0 .45rem;padding:.65rem .8rem;border-radius:8px;background:#e8f0fa;color:var(--navy);font-size:1rem}
+.duty-night h3{background:#ede9f8;color:#43307a}
+.duty-carry h3{background:#fff1d6;color:#694600}
+.duty-group h3 span{margin-left:.45rem;font-size:.78rem;font-weight:500}
+.duty-group .handoff-note{margin:0 0 .45rem;padding:.65rem .8rem}
+.duty-group .note-head{align-items:baseline;gap:.25rem .7rem}
+.duty-group .note-head strong{min-width:0;overflow-wrap:anywhere}
+.duty-group .note-head span{font-size:.78rem}
+.duty-group .client-meta:empty{display:none}
+.duty-group .entry-statuses,.duty-group .note-actions{margin:.32rem 0}
+.duty-group .entry-details{margin-top:.3rem}
+.duty-group .note-body,.supplement p,.correction-history p,.content-context{white-space:pre-wrap;overflow-wrap:anywhere}
+.note-actions.content-actions{margin:.35rem 0}
+.supplement{padding:.45rem .65rem;margin:.45rem 0;background:#f1f5fa;border-left:3px solid #8fa8c3;border-radius:4px}
+.supplement span{font-size:.78rem;color:var(--muted)}
+.supplement p{margin:.2rem 0 0}
+.correction-history p{margin:.25rem 0}
+#contentDialog{box-sizing:border-box;width:min(540px,calc(100% - 1.5rem));max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:1rem;color:var(--text)}
+#contentDialog::backdrop{background:#16284083}
+#contentDialog textarea{display:block;width:100%;margin:.5rem 0 .8rem;padding:.6rem;border:1px solid #8d9bb1;border-radius:7px;resize:vertical}
+#contentDescription{max-height:9rem;overflow:auto;padding:.6rem;background:#f1f5fa;border-radius:6px}
+#contentStatus{white-space:pre-wrap}
+@media(max-width:480px){
+ .duty-list-controls{align-items:stretch}
+ .duty-list-controls .filters{flex:1 1 100%}
+ .duty-list-controls select{width:100%}
+ .duty-group .handoff-note{padding:.65rem}
+}

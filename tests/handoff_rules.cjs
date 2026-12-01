@@ -27,3 +27,21 @@ const events=[{entry_id:'e',action:'completed',workflow_revision:1},{entry_id:'e
 eq(R.lastCompletion('e',events).workflow_revision,3);
 eq(R.prioritize([e,{...e,id:'important',is_important:true},{...due,id:'overdue'}],'reader',[],new Date('2026-11-16T00:00:00Z')).map(e=>e.id),['overdue','important','e']);
 console.log(`PASS handoff rules: ${count} assertions; shifts, next day, flags, JST deadlines, receipts and history`);
+
+const morning=new Date('2026-12-02T09:29:59+09:00');
+eq(R.dutyDay(new Date('2026-12-01T17:30:00+09:00')),'2026-12-01');
+eq(R.dutyDay(new Date('2026-12-02T00:00:00+09:00')),'2026-12-01','midnight stays on duty date');
+eq(R.dutyDay(morning),'2026-12-01');
+eq(R.dutyShift(morning),'night');
+eq(R.dutyDay(new Date('2026-12-02T09:30:00+09:00')),'2026-12-02');
+eq(R.dutyShift(new Date('2026-12-02T09:30:00+09:00')),'day');
+eq(R.dutyShift(new Date('2026-12-02T17:30:00+09:00')),'night');
+eq(R.dutyDay(new Date('2027-01-01T00:00:00+09:00')),'2026-12-31');
+eq(R.moveDay('2028-02-28',1),'2028-02-29');
+const legacy={...e,service_date:'2026-12-02',shift:'night',created_at:morning.toISOString()};
+eq(R.entryDay(legacy),'2026-12-01');
+eq(R.entryDay({...legacy,duty_date_explicit:true}),'2026-12-02','manual choice is authoritative for new posts');
+eq(R.entryDay({...legacy,shift:'day'}),'2026-12-02','day shifts are never moved');
+eq(R.entryDay({...legacy,created_at:'2026-12-03T01:00:00+09:00'}),'2026-12-02','manually backdated old posts are kept');
+eq(R.onDay(legacy,'2026-12-01'),true);
+eq(R.onDay(legacy,'2026-12-02'),false);
