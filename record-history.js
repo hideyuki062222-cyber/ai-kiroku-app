@@ -118,9 +118,9 @@
   const shift=delta=>{const [y,m]=month.split('-').map(Number);month=new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,7);date.value=month+'-01';return loadMonth();};
   prev.onclick=()=>shift(-1);next.onclick=()=>shift(1);refresh.onclick=()=>loadMonth();select.onchange=()=>loadMonth();date.onchange=()=>{if(!date.value)return;const changed=month!==date.value.slice(0,7);month=date.value.slice(0,7);draw();return changed?loadMonth():loadDay();};draw();
   try{
-   const {data,error}=await db.from('clients').select('id,code,display_name,is_active').eq('organization_id',member.organization_id).order('code');
+   const {data,error}=await db.from('clients').select('id,code,room_number,display_name,is_active').eq('organization_id',member.organization_id).order('code');
    if(!current())return;if(error)throw error;select.append(new Option('利用者を選択',''));
-   for(const c of data||[])select.append(new Option(c.code+(c.display_name?' '+c.display_name:'')+(c.is_active?'':'（利用終了）'),c.id));
+   for(const c of data||[])select.append(new Option(NexiaClientDisplay.label(c)+(c.is_active?'':'（利用終了）'),c.id));
    if(revealTarget){
     const result=await db.from('care_records').select('id,client_id,assignment_id,service_date,service_time,service_type,intervention_level,visit_note,care_note,created_at,created_by').eq('organization_id',member.organization_id).eq('id',targetId).maybeSingle();
     if(!current())return;

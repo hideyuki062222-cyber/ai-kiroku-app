@@ -21,4 +21,11 @@ eq(Rooms.roomLabel(c('legacy','',{code:'301'})),'301','legacy code fallback reta
 eq(Rooms.roomLabel(c('spaces','  ',{code:'３０２ '})),'302','blank room uses normalized legacy code');
 eq(Rooms.group([],entries),[],'empty facility never displays another resident');
 eq(Rooms.group([c('a','101'),c('a','101')],entries)[0].clients.length,1,'duplicate fetched ID does not create another resident row');
+const Display=require('../client-display.js');
+const internal='resident-999-0123456789abcdef';
+eq(Display.label(c('new','101',{code:internal})),'101 同名の利用者','current room beats room mentioned in the internal code');
+eq(Display.label(c('new','',{code:internal})),'同名の利用者','a missing room never falls back to an internal resident code');
+eq(Display.label(c('new','')),'同名の利用者','a missing code displays the name');
+eq(Display.room({code:'10000000-0000-4000-8000-000000000001'}),'','a UUID is not a room number');
+eq(Display.room({room_number:'  別館A-2  ',code:internal}),'別館A-2','meaningful room labels can contain letters');
 console.log(`PASS handoff rooms: ${checks} assertions; natural sort, empty rooms, grouping, retired residents, IDs and immutable data`);

@@ -44,6 +44,8 @@ function matches(value,filter){
 }
 async function scenario(browser,viewport,name){
  const tables=database(),requests=[],blocked=[],errors=[],results=[],dialogs=[];
+ const internalCode='resident-999-0123456789abcdef';
+ if(!process.env.NEXIA_BASELINE)tables.clients[0].code=internalCode;
  const recoveryRequests=[];
  if(!process.env.NEXIA_BASELINE)tables.organization_members.push({organization_id:A,user_id:R,role:'staff',staff_name:'再設定テスト職員',created_at:now});
  let allowNameWrite=false,failNameSave=false,nameWriteAttempts=0,nameWrites=0,failDirectory=false,invalidDirectory=false,failAdminRename=false,renameWrites=0;
@@ -201,9 +203,29 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
    await page.emulateMedia({media:null});
    results.push({label:'cashbook-pdf',generated:true});
   }
+  const clientLabel='101 サンプル利用者A';
+  const clientTargets={
+   '今日の担当':'#todoList .name, #assignList .name',
+   'AI記録':'#user option, #profileUser option, #recordHistoryClient option',
+   '担当割当':'#assignmentOutputClient option',
+   '申し送り':'#listClient option',
+   '食事管理':'.today-table tbody tr',
+   '金銭出納帳':'#clientSelect option'
+  };
+  if(clientTargets[label]){
+   const rendered=page.locator(clientTargets[label]);
+   await rendered.filter({hasText:clientLabel}).first().waitFor({state:'attached'});
+   assert(!(await rendered.allTextContents()).some(value=>value.includes(internalCode)),label+' displays the real room and hides the internal code');
+  }
+  if(label==='担当割当'&&name==='desktop')assert((await page.locator('#assignmentPrintTitle').textContent()).startsWith(clientLabel));
+  if(label==='今日の担当'){
+   assert.deepEqual(await page.locator('#todoList .name, #assignList .name').allTextContents(),[clientLabel,clientLabel]);
+  }
   await check('feature-'+label);
   if(label==='今日の担当'){
    await page.locator('#todoList a').first().click();await page.waitForFunction(id=>window.assignmentContext?.assignmentId===id&&window.__assignmentContextGuardReady===true,AS);
+   assert((await page.locator('#assignmentContextText').textContent()).includes(clientLabel));
+   assert.equal(await page.locator('#user').inputValue(),internalCode,'record selection retains its internal owner');
    await page.locator('#backToDashboard').click();await page.locator('#main').waitFor({state:'visible'});
    results.push({label:'assignment-record-return',restored:true});
   }

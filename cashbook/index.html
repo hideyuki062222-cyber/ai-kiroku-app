@@ -19,10 +19,13 @@
  for(const url of sources){try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);h=await r.text();if(h.includes('利用者 金銭出納帳'))break;}catch(e){lastError=e}}
  if(!h){document.getElementById('loadMsg').textContent='画面を読み込めませんでした。再読み込みしてください。 '+(lastError?.message||'');return}
  h=h.replace('</head>','<script src="../facility-permissions.js?v=20261119-scoped-1"><\/script></head>');
+ h=h.replace('function clientLabel(c){return c.code+(c.display_name?" "+c.display_name:"")}','function clientLabel(c){return NexiaClientDisplay.label(c)}');
+ h=h.replace('id,code,display_name,sort_order','id,code,room_number,display_name,sort_order');
+ h=h.replace('</head>','<script src="../client-display.js?v=20261201-1"><\/script></head>');
  h=h.replace('hide("adminCard");if(membership.role===', 'await NexiaPermissions.load(db,membership,organization,session.user.id);document.getElementById("orgLabel").textContent=(membership.staff_name||"職員")+" / "+NexiaPermissions.label(membership);hide("adminCard");if(membership.role===');
  h=h.replace('const canEdit=e.created_by===session.user.id||membership.role==="admin";', 'const canEdit=e.created_by===session.user.id||membership.role==="admin"||NexiaPermissions.canFull(membership,"cashbook_management",organization);');
  h=h.replace('</body>','<script src="./feature-addon.js?v=20261119-scoped-1"><\/script></body>');
- h=h.replace('</body>','<script src="../common-nav.js?v=20261019-attendance&nexia=20261112-name-1"><\/script></body>');
+ h=h.replace('</body>','<script src="../common-nav.js?v=20261201-client-display"><\/script></body>');
  document.open();document.write(h);document.close();
 })();
 </script>
