@@ -102,6 +102,13 @@ async function scenario(browser,viewport,name){
     return route.fulfill({status:200,headers,body:JSON.stringify({changed:true})});
    }
    if(url.pathname.includes('/rpc/list_organization_staff'))return route.fulfill({status:200,headers,body:JSON.stringify(tables.organization_members.filter(m=>m.organization_id===JSON.parse(req.postData()).p_org).map(m=>({...m,email:m.user_id===R?recoveryEmail:user.email})))});
+   if(url.pathname==='/rest/v1/attendance_shift_patterns'&&req.method()==='POST'){
+    const entry=JSON.parse(req.postData());
+    assert.deepEqual(entry,{organization_id:A,name:'短時間勤務',start_minute:520,end_minute:805,break_minutes:30});
+    const pattern={...entry,id:'60000000-0000-4000-8000-000000000001',is_active:true};
+    (tables.attendance_shift_patterns??=[]).push(pattern);
+    return route.fulfill({status:201,headers,body:JSON.stringify([pattern])});
+   }
    if(url.pathname.startsWith('/rest/v1/')&&['GET','HEAD'].includes(req.method())){
     const table=url.pathname.split('/').pop();
     if(table==='organization_staff_directory'&&failDirectory){failDirectory=false;return route.fulfill({status:503,headers,body:JSON.stringify({message:'Synthetic directory failure'})})}
@@ -181,6 +188,29 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
    results.push({label:'assignment-pdf',generated:true});
   }
   if(label==='出勤簿')assert((await page.locator('#staff').innerText()).includes('確認用管理者'),'attendance uses canonical name, not placeholder');
+  if(label==='出勤簿'&&!process.env.NEXIA_BASELINE){
+   const panel=page.locator('#cloudShiftSettings');
+   await panel.locator('summary').click();
+   await page.locator('#newShiftName').fill('短時間勤務');
+   await page.locator('#newShiftStart').fill('08:40');
+   await page.locator('#newShiftEnd').fill('13:25');
+   await page.locator('#newShiftBreak').fill('30');
+   await page.locator('#addShift').click();
+   await panel.getByText('勤務パターンを登録しました。').waitFor();
+   await check('attendance-shift-settings');
+   await page.locator('#cloudReload').click();
+   await page.locator('#shiftList').getByText('短時間勤務').waitFor();
+   await panel.locator('summary').click();
+   await page.locator('#singleMode').click();
+   await page.locator('[data-day="0"]').click();
+   await page.locator('#editType').selectOption({label:'短時間勤務｜8:40〜13:25'});
+   assert.equal(await page.locator('#editStart').inputValue(),'08:40');
+   assert.equal(await page.locator('#editEnd').inputValue(),'13:25');
+   assert.equal(await page.locator('#editBreak').inputValue(),'30');
+   await page.locator('#editType').selectOption('custom');
+   assert.equal(await page.locator('#editStart').inputValue(),'08:40');
+   await page.locator('#cancelEditor').click();
+  }
   if(label==='担当割当')assert((await page.locator('#staffSelect').innerText()).includes('確認用管理者'),'assignment uses canonical name, not placeholder');
   if(name==='desktop'&&label==='出勤簿'){
    assert(await page.locator('#cloudControls a[href="../staff/"]').isVisible());
@@ -236,6 +266,10 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
  await page.locator('#tools a').filter({has:page.getByRole('heading',{name:'食事管理',exact:true})}).click();await page.locator('#app').waitFor({state:'visible'});assert.equal(await page.locator('#org').inputValue(),B);await page.locator('[data-tab="settings"]').click();await page.locator('#profileForm').waitFor({state:'visible'});assert(await page.locator('#profileForm input[name="food_form"]').isDisabled());assert.equal(await page.locator('#residentEditForm').count(),0);await check('meals-staff');
  await page.getByRole('link',{name:'NEXIAトップ',exact:true}).click();await page.locator('#portal').waitFor({state:'visible'});
  await page.locator('#tools a').filter({has:page.getByRole('heading',{name:'出勤簿',exact:true})}).click();await page.locator('#cloudControls').waitFor({state:'visible'});assert.equal(await page.locator('#cloudOrg').inputValue(),B);assert(!(await page.locator('#staff').isVisible()));assert(!(await page.locator('#cloudControls a[href="../staff/"]').isVisible()));assert(await page.locator('#upload').evaluate(e=>e.closest('details').hidden));
+ if(!process.env.NEXIA_BASELINE){
+  assert(!(await page.locator('#cloudShiftSettings').isVisible()));
+  assert.doesNotMatch(await page.locator('#selectedType').textContent(),/短時間勤務/);
+ }
  if(name==='desktop'){const downloaded=page.waitForEvent('download');await page.locator('#export').click();await (await downloaded).saveAs(path.join(artifact,'attendance-self.xlsx'));}
  await check('attendance-staff');await page.getByRole('link',{name:'NEXIAトップ',exact:true}).click();await page.locator('#portal').waitFor({state:'visible'});
  await page.locator('#organization').selectOption(A);await page.waitForFunction(id=>localStorage.getItem('activeOrganizationId')===id,A);await page.locator('#portal').waitFor({state:'visible'});
