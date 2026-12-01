@@ -76,6 +76,7 @@
       <label class="checkrow"><input id="includeArchived" type="checkbox" onchange="loadEntries()">保管済みも表示する</label>
       <p class="small">確認対象は、現在所属するログイン職員（投稿者を除く）です。各申し送りで全員の確認状況を開けます。</p>
     </div>
+    <div class="handoff-actions">
     <div class="segment">
       <button id="shiftAll" class="seg active" onclick="setShift('all')">すべて</button>
       <button id="shiftDay" class="seg" onclick="setShift('day')">☀ 日勤</button>
@@ -87,7 +88,8 @@
       <button id="fImportant" class="chip" onclick="setFilter('important')">重要</button>
       <button id="fCarry" class="chip" onclick="setFilter('carry')">継続中</button>
     </div>
-    <button id="reloadEntries" class="btn" onclick="loadEntries()">最新の情報に更新</button></div>
+    <button id="reloadEntries" class="btn" aria-label="最新の情報に更新" onclick="loadEntries()">更新</button></div>
+    </div>
     <div id="summary" class="status" role="status" aria-live="polite"></div>
   </section>
 

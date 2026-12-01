@@ -94,6 +94,9 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
 .report-view .metric-grid strong{font-size:1.2rem}
 .report-view .metric-grid span{font-size:.76rem}
 .report-view .rule-help,.report-view #fAll.active{display:none}
+.report-view .handoff-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .5rem}
+.report-view .handoff-actions>.segment{flex:1 1 12rem;min-width:0;margin:0}
+.report-view .handoff-actions>.row{margin:0;gap:.35rem}
 .report-view #summary{margin-top:.25rem}
 .report-view .duty-list-controls{margin:.5rem 0}
 @media(max-width:520px){
@@ -102,6 +105,8 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
  .report-view .datebar .btn{padding:.35rem .5rem}
  .report-view .datebar input{width:8.4rem}
  .report-view .metric-grid button{flex-direction:column;gap:0}
+ .report-view .duty-list-controls .filters{flex:0 1 auto}
+ .report-view .duty-list-controls select{flex:1 1 6rem;width:auto;max-width:10rem}
 }
 .duty-list-controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.65rem;margin:.75rem 0}
 .duty-list-controls select{min-width:0;max-width:100%;min-height:42px}
