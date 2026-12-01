@@ -48,6 +48,9 @@ jobs:
           node --check handoff/rooms.js
           node --check tests/handoff_browser.cjs
           node --check home/app.js
+          node --check home/password-reset/app.js
+          node --check manage/staff-recovery.js
+          node tests/staff_recovery_handler.cjs
           node --check staff-name.js
           node --check facility-permissions.js
           node --check tests/scoped_permissions_safety.cjs
@@ -80,6 +83,7 @@ jobs:
           node tests/handoff_database.cjs
           node tests/facility_editor_database.cjs
           node tests/meal_extras_database.cjs
+          node tests/staff_recovery_database.cjs
           node tests/record_facts_database.cjs
           node tests/record_routine_database.cjs
           node tests/record_care_final_database.cjs
