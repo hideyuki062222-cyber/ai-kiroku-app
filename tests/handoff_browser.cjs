@@ -132,8 +132,23 @@ async function scenario(browser,viewport,name){
   console.log(name+': before/after captured');
   const one=await create(ONE),card=id=>one.locator('[data-entry-id="'+id+'"]');
   assert(await card(N).isVisible(),'default list exposes the note without expanding a room');
+  assert.deepEqual(await one.locator('.duty-day .duty-resident > h4').allTextContents(),['全体申し送り','101 確認利用者A','201 同名利用者']);
+  const resident=one.locator('.duty-day .duty-resident').filter({has:card(N)});
+  assert.equal(await resident.locator(':scope > h4').count(),1,'a shared heading for all notes by the resident');
+  assert.equal(await resident.locator('.duty-entry').count(),3);
+  assert.equal(await resident.locator('.entry-details[open]').count(),0);
   assert(await one.locator('.duty-night').getByText('夜勤のみの申し送り').isVisible());
+  if(name==='mobile'){
+   await one.setViewportSize({width:320,height:900});
+   assert((await one.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=1,'report list fits a 320px mobile viewport');
+   await one.setViewportSize(viewport);
+  }
   await screenshot(one,'duty-list');
+  assert(!(await one.locator('#fAll').isVisible()));
+  await one.locator('#metricImportant').click();
+  assert.equal(await card(N).count(),0);
+  await one.locator('#fAll').click();
+  assert(await card(N).isVisible());
   await one.locator('#roomsLayoutBtn').click();
   const rows=one.locator('#clientList>.room-group');assert.deepEqual(await rows.locator(':scope>summary .room-number').allTextContents(),['101','201','202','203','204','205','206','301','302','401','1010']);assert.equal(await one.locator('.room-group[open]').count(),0,'rooms and general messages start closed');
   assert.equal(await one.locator('[data-room-key="room:202"] .room-count').textContent(),'なし');assert.equal(await rows.count(),11);assert.equal(await card(uuid(49)).count(),0,'retired records never mix into current room');assert.equal(await one.locator('#listClient option[value="'+uuid(60)+'"]').count(),0);assert.equal(await rows.filter({hasText:'退去済み利用者'}).count(),0);const vacant=one.locator('[data-room-key="room:401"]');assert((await vacant.locator(':scope>summary').innerText()).includes('入居者登録なし'));assert.equal(await vacant.locator('.room-count').textContent(),'なし');assert.equal(await vacant.locator('[data-entry-id]').count(),0);assert.equal(await vacant.locator('button').count(),0);assert(!(await vacant.innerText()).includes('退去済みのみの部屋'));
@@ -195,6 +210,7 @@ async function scenario(browser,viewport,name){
   // Staff can supplement another author's entry; a correction remains attributable.
   await one.locator('#listLayoutBtn').click();
   await one.locator('#reloadEntries').click();await one.waitForFunction(()=>loaded===true);
+  if(!await card(N).locator('.entry-details').evaluate(e=>e.open))await card(N).locator('.entry-details>summary').click();
   assert.equal(await card(N).getByRole('button',{name:'本文を訂正'}).count(),0);
   await card(N).getByRole('button',{name:'補足を追加'}).click();
   const changed=tables.handoff_entries.find(e=>e.id===N);
@@ -244,6 +260,21 @@ async function scenario(browser,viewport,name){
   assert.equal(overnight.service_date,today);
   assert.equal(overnight.duty_date_explicit,true);
   assert.equal(overnight.shift,'night');
+  const row=card(overnight.id),check=row.locator('[data-list-action="confirm"]'),work=row.locator('[data-list-action="complete"]');
+  const neighbor=card(early);
+  assert.equal(await row.locator('.entry-details').evaluate(e=>e.open),false);
+  assert.equal(await check.locator('strong').textContent(),'自分の投稿');
+  await check.click();await check.getByText('✓ 確認済み',{exact:true}).waitFor();
+  assert.equal(await neighbor.locator('[data-list-action="confirm"] strong').textContent(),'未確認');
+  await check.click();await check.getByText('自分の投稿',{exact:true}).waitFor();
+  await work.click();await one.locator('#actionNote').fill('夜勤で対応を確認しました');await one.locator('#actionSave').click();
+  await work.getByText('✓ 対応済み',{exact:true}).waitFor();
+  assert.equal(await neighbor.locator('[data-list-action="complete"] strong').textContent(),'未対応');
+  await work.click();await one.locator('#actionNote').fill('再対応が必要');await one.locator('#actionSave').click();
+  await work.getByText('未対応',{exact:true}).waitFor();
+  assert.equal(await row.locator('.entry-details').evaluate(e=>e.open),false);
+  assert.deepEqual(tables.handoff_activity.filter(a=>a.entry_id===overnight.id).map(a=>a.action),['confirmed','confirmation_cancelled','completed','reopened']);
+  console.log(name+': report groups entries and edits confirmation and response per note');
   await one.evaluate(day=>changeDate(day),nextDate);
   await one.waitForFunction(()=>loaded===true);
   assert(await card(nextNight).isVisible());

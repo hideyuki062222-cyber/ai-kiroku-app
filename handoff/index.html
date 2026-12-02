@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#16345b">
 <title>申し送り | NEXIA</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261201-duty-day">
+<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-report-list">
 </head>
 <body>
 <div id="auth" class="auth hidden">
@@ -48,12 +48,21 @@
   </div>
 </header>
 
-<main class="wrap">
-  <section class="card">
+<main class="wrap report-view">
+  <section class="card" id="handoffControls">
     <div class="view-switch">
       <button id="viewDayBtn" class="view-btn active" onclick="setViewMode('day')">勤務日ごと</button>
       <button id="viewManageBtn" class="view-btn hidden" onclick="setViewMode('manage')">管理者の確認</button>
       <button id="viewClientBtn" class="view-btn" onclick="setViewMode('client')">👤 利用者ごと</button>
+    </div>
+    <div class="duty-date-controls">
+    <p id="dutyPeriod" class="duty-period"></p>
+    <div class="datebar">
+      <button class="btn" onclick="moveDate(-1)">‹</button>
+      <input id="dateInput" type="date" aria-label="勤務日" onchange="changeDate(this.value)">
+      <button class="btn" onclick="moveDate(1)">›</button>
+      <button class="btn" onclick="goToday()">現在の勤務日</button>
+    </div>
     </div>
     <div class="metric-grid" aria-label="申し送りの件数">
       <button id="metricUnread" onclick="setFilter('unread')"><strong id="countUnread">—</strong><span id="unreadLabel">自分の未確認</span></button>
@@ -67,25 +76,20 @@
       <label class="checkrow"><input id="includeArchived" type="checkbox" onchange="loadEntries()">保管済みも表示する</label>
       <p class="small">確認対象は、現在所属するログイン職員（投稿者を除く）です。各申し送りで全員の確認状況を開けます。</p>
     </div>
-    <p id="dutyPeriod" class="duty-period"></p>
-    <div class="datebar">
-      <button class="btn" onclick="moveDate(-1)">‹</button>
-      <input id="dateInput" type="date" aria-label="勤務日" onchange="changeDate(this.value)">
-      <button class="btn" onclick="moveDate(1)">›</button>
-      <button class="btn" onclick="goToday()">現在の勤務日</button>
-    </div>
+    <div class="handoff-actions">
     <div class="segment">
       <button id="shiftAll" class="seg active" onclick="setShift('all')">すべて</button>
       <button id="shiftDay" class="seg" onclick="setShift('day')">☀ 日勤</button>
       <button id="shiftNight" class="seg night" onclick="setShift('night')">☾ 夜勤</button>
     </div>
     <div class="row between no-print"><div class="filters">
-      <button id="fAll" class="chip active" onclick="setFilter('all')">すべて</button>
+      <button id="fAll" class="chip active" onclick="setFilter('all')">絞り込みを解除</button>
       <button id="fUnread" class="chip" onclick="setFilter('unread')">未確認</button>
       <button id="fImportant" class="chip" onclick="setFilter('important')">重要</button>
       <button id="fCarry" class="chip" onclick="setFilter('carry')">継続中</button>
     </div>
-    <button id="reloadEntries" class="btn" onclick="loadEntries()">最新の情報に更新</button></div>
+    <button id="reloadEntries" class="btn" aria-label="最新の情報に更新" onclick="loadEntries()">更新</button></div>
+    </div>
     <div id="summary" class="status" role="status" aria-live="polite"></div>
   </section>
 
@@ -237,5 +241,5 @@
     <p id="contentStatus" role="status"></p>
   </form>
 </dialog>
-<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261201-duty-day"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
+<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-report-list"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
 </body></html>
