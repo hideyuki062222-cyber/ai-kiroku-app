@@ -4,7 +4,7 @@ const SUPABASE_KEY="sb_publishable_GQFRQYCo2oACYAh9lj9ZyA_JqfIPJGT";
 const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let quickInputs=[];
 let session=null,membership=null,memberships=[],organization=null,organizations=[],clients=[],allClients=[],staffMap={},entries=[],confirmations=new Set();
-let selectedDate=HandoffRules.dutyDay(),shiftFilter="all",filterMode="all",entryShift="day",selectedCats=new Set(),selectedClientId=null;
+let selectedDate=HandoffRules.dutyDay(),shiftFilter="all",filterMode="all",entryShift="day",entryItems=[],selectedClientId=null;
 let viewMode="day",dayLayout="list",followDutyDay=true,historyClientId=null,historyDays=7,historyEntries=[],selectedQuickCategory="";
 
 const DEFAULT_QUICK_CATEGORIES=["食事","入浴","排泄","服薬","体調","睡眠","受診","予定","コール","物品","家族連絡","その他"];
@@ -139,6 +139,7 @@ function renderCats(){
  const categoriesWithItems=quickCategories.filter(row=>quickInputs.some(item=>(item.category||'その他')===row.category_key));
  const groups=[{category_key:'',name:'すべて'},...quickCategories];
  if(!groups.some(row=>row.category_key===selectedQuickCategory))selectedQuickCategory='';
+ $('addCategoryNote').hidden=!selectedQuickCategory;
  tabs.innerHTML=groups.map(({category_key,name})=>{
   const selected=selectedQuickCategory===category_key;
   return `<button type="button" class="quick-cat-tab ${selected?'active':''}" data-quick-category="${esc(category_key)}" aria-pressed="${selected}">${esc(name)}</button>`;
@@ -152,40 +153,81 @@ function renderCats(){
  }).join('')||'<span class="small">このカテゴリーには項目がありません。</span>';
 }
 
-function appendBody(text){
- const el=document.getElementById("entryBody");
- const next=(el.value?(el.value+"\n"):"")+text;
- if(next.length>500){document.getElementById("entryStatus").textContent="申し送り内容は500文字までです。";return false}
- el.value=next;bodyCount();return true;
+function categoryName(key){
+ return quickCategories.find(item=>item.category_key===key)?.name||'カテゴリー';
+}
+
+function groupedItems(items){
+ const groups=new Map();
+ for(const [index,item] of items.entries()){
+  if(!groups.has(item.category))groups.set(item.category,[]);
+  groups.get(item.category).push({text:item.text,index});
+ }
+ return groups;
+}
+
+function renderItemEditor(container,items){
+ container.hidden=!items.length;
+ container.innerHTML=[...groupedItems(items)].map(([key,rows])=>`<fieldset class="item-group"><legend>${esc(categoryName(key))}</legend>
+  ${rows.map(({index,text})=>`<div class="item-field"><textarea rows="1" maxlength="500" data-item-index="${index}" aria-label="${esc(categoryName(key))}の内容">${esc(text)}</textarea><button type="button" data-remove-item="${index}" aria-label="${esc(categoryName(key))}の項目を外す">外す</button></div>`).join('')}</fieldset>`).join('');
+}
+
+function bindItemEditor(container,getItems,onChange){
+ container.addEventListener('input',event=>{
+  if(event.target.matches('[data-item-index]')){
+   getItems()[Number(event.target.dataset.itemIndex)].text=event.target.value;
+   onChange();
+  }
+ });
+ container.addEventListener('click',event=>{
+  const button=event.target.closest('[data-remove-item]');
+  if(!button)return;
+  const items=getItems();
+  items.splice(Number(button.dataset.removeItem),1);
+  renderItemEditor(container,items);
+  onChange();
+ });
+}
+
+function appendCategoryItem(category,text){
+ if(entrySaving)return;
+ const item={category,text};
+ const result=Rules.composeNote($('entryBody').value,[...entryItems,item]);
+ if([...result.body].length>500){$('entryStatus').textContent='申し送り内容は合計500文字までです。';return false;}
+ entryItems.push(item);renderItemEditor($('entryItems'),entryItems);
+ $('entryStatus').textContent='';
+ $('quickItemStatus').textContent=categoryName(category)+'に追加しました。';
+ bodyCount();
+ return true;
 }
 
 function addTemplate(i){
- const x=quickInputs[i]; if(!x)return;
- if(appendBody(x.label)) selectedCats.add(x.category||"その他");
+ const item=quickInputs[i];
+ if(item)appendCategoryItem(item.category||'その他',item.label);
 }
 
 function addWeight(){
- const v=document.getElementById("weightInput").value;
- if(v===""){document.getElementById("entryStatus").textContent="体重の数字を入力してください。";return}
- if(appendBody("体重 "+v+"kg")){selectedCats.add("体調");document.getElementById("weightInput").value="";document.getElementById("entryStatus").textContent=""}
+ const field=$('weightInput');
+ if(field.value===''){$('entryStatus').textContent='体重の数字を入力してください。';return;}
+ if(appendCategoryItem('体調','体重 '+field.value+'kg'))field.value='';
 }
 
 function addVitals(){
- const t=document.getElementById("tempInput").value,spo2=document.getElementById("spo2Input").value,sys=document.getElementById("bpSysInput").value,dia=document.getElementById("bpDiaInput").value,p=document.getElementById("pulseInput").value;
+ const t=$('tempInput').value,spo2=$('spo2Input').value,sys=$('bpSysInput').value,dia=$('bpDiaInput').value,p=$('pulseInput').value;
  const parts=[];
- if(sys||dia) parts.push("血圧 "+(sys||"-")+"/"+(dia||"-"));
- if(p) parts.push("脈拍 "+p);
- if(spo2) parts.push("SpO₂ "+spo2+"%");
- if(t) parts.push("体温 "+t+"℃");
- if(!parts.length){document.getElementById("entryStatus").textContent="バイタルの数字を1つ以上入力してください。";return}
- if(appendBody("バイタル："+parts.join("、"))){
-   selectedCats.add("体調");
-   ["tempInput","spo2Input","bpSysInput","bpDiaInput","pulseInput"].forEach(id=>document.getElementById(id).value="");
-   document.getElementById("entryStatus").textContent="";
+ if(sys||dia)parts.push('血圧 '+(sys||'-')+'/'+(dia||'-'));
+ if(p)parts.push('脈拍 '+p);
+ if(spo2)parts.push('SpO₂ '+spo2+'%');
+ if(t)parts.push('体温 '+t+'℃');
+ if(!parts.length){$('entryStatus').textContent='バイタルの数字を1つ以上入力してください。';return;}
+ if(appendCategoryItem('体調','バイタル：'+parts.join('、'))){
+  for(const id of ['tempInput','spo2Input','bpSysInput','bpDiaInput','pulseInput'])$(id).value='';
  }
 }
 
-function bodyCount(){document.getElementById("bodyCounter").textContent=document.getElementById("entryBody").value.length+"/500"}
+function bodyCount(){
+ $('bodyCounter').textContent=[...Rules.composeNote($('entryBody').value,entryItems).body].length+'/500';
+}
 
 function setEntryShift(v){entryShift=v;document.getElementById("entryDay").classList.toggle("active",v==="day");document.getElementById("entryNight").classList.toggle("active",v==="night")}
 
@@ -255,7 +297,7 @@ let actionDraft=null,contentDraft=null,entryDraftId=null,entryDraftDay=null,entr
 const pendingRequests=new Map(),busyEntries=new Set(),expandedEntries=new Set(),expandedRooms=new Set();
 const actionLabels={confirmed:'確認',confirmation_cancelled:'確認取消',completed:'対応完了',reopened:'対応再開',carry:'継続表示を開始',archived:'保管',restored:'保管から戻す',legacy_completed:'既存の対応完了（旧データ）',corrected:'本文を訂正',supplemented:'補足を追加'};
 const canManage=()=>NexiaPermissions.canFull(membership,'handoff_settings',organization);
-const apiErrors={workflow_conflict:'別の職員が対応状態を変更しました。最新の状態を確認して、もう一度操作してください。',confirmation_conflict:'別画面で確認状態が変わりました。最新の状態を確認してください。',organization_membership_required:'この事業所を利用する権限を確認できません。',organization_inactive:'この事業所は利用停止中です。',entry_archived:'この申し送りは保管済みです。',author_or_admin_required:'保管・復元は投稿者か管理者だけが行えます。',not_authenticated:'ログイン状態を確認してください。',content_edit_forbidden:'本文は投稿者または管理者が訂正できます。',body_unchanged:'訂正内容を入力してください。',request_conflict:'保存結果を確認できません。最新の状態を確認してください。'};
+const apiErrors={invalid_categorized_items:'カテゴリー別の入力内容を確認してください。',structured_correction_required:'画面を再読み込みしてからカテゴリー別の内容を訂正してください。',workflow_conflict:'別の職員が対応状態を変更しました。最新の状態を確認して、もう一度操作してください。',confirmation_conflict:'別画面で確認状態が変わりました。最新の状態を確認してください。',organization_membership_required:'この事業所を利用する権限を確認できません。',organization_inactive:'この事業所は利用停止中です。',entry_archived:'この申し送りは保管済みです。',author_or_admin_required:'保管・復元は投稿者か管理者だけが行えます。',not_authenticated:'ログイン状態を確認してください。',content_edit_forbidden:'本文は投稿者または管理者が訂正できます。',body_unchanged:'訂正内容を入力してください。',request_conflict:'保存結果を確認できません。最新の状態を確認してください。'};
 function errorText(error){return apiErrors[error?.message]||('通信・保存に失敗しました：'+(error?.message||'再試行してください。'));}
 function staffName(uid){return staffMap[uid]||('氏名を確認できない職員（'+String(uid||'').slice(0,8)+'）');}
 function timestamp(value){return value?new Date(value).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'日時不明';}
@@ -285,7 +327,7 @@ async function loadMembership(){
  $('dateInput').value=selectedDate;$('reviewFrom').value=selectedDate;$('reviewTo').value=selectedDate;
  await Promise.all([loadClients(),loadStaff(),loadQuickInputs()]);await loadEntries();
 }
-function hasDraft(){return !$('entryOverlay').classList.contains('hidden')&&!!$('entryBody').value.trim()||!!actionDraft||!!contentDraft;}
+function hasDraft(){return !$('entryOverlay').classList.contains('hidden')&&($('entryBody').value.trim()||entryItems.length>0)||!!actionDraft||!!contentDraft;}
 function switchOrganization(id){if(!organizations.some(o=>o.id===id))return;if(hasDraft()&&!confirm('入力中の内容を破棄して事業所を切り替えますか？')){$('orgSwitch').value=organization.id;return}localStorage.setItem('activeOrganizationId',id);location.reload();}
 async function loadClients(){
  allClients=requireData(await db.from('clients').select('id,code,room_number,display_name,sort_order,is_active').eq('organization_id',organization.id).order('sort_order').order('id'));
@@ -366,7 +408,7 @@ function receiptHtml(e){
  return html;
 }
 function activityList(list){
- return list.length?'<ol>'+list.map(a=>`<li data-activity="${esc(a.action)}"><strong>${esc(actionLabels[a.action]||a.action)}</strong> · ${esc(actorLabel(a))}<time>${esc(timestamp(a.occurred_at))}${a.legacy&&a.action==='confirmed'?'（既存の確認記録）':''}</time>${a.note?'<p>'+esc(a.note)+'</p>':''}${a.action==='corrected'?'<div class="correction-history"><p><b>訂正前</b> '+esc(a.previous_body)+'</p><p><b>訂正後</b> '+esc(a.revised_body)+'</p></div>':''}</li>`).join('')+'</ol>':'<p class="small">記録はありません。</p>';
+ return list.length?'<ol>'+list.map(a=>`<li data-activity="${esc(a.action)}"><strong>${esc(actionLabels[a.action]||a.action)}</strong> · ${esc(actorLabel(a))}<time>${esc(timestamp(a.occurred_at))}${a.legacy&&a.action==='confirmed'?'（既存の確認記録）':''}</time>${a.note?'<p>'+esc(a.note)+'</p>':''}${a.action==='corrected'?'<div class="correction-history"><div><b>訂正前</b> '+categorizedBody(a.previous_body,a.previous_items)+'</div><div><b>訂正後</b> '+categorizedBody(a.revised_body,a.revised_items)+'</div></div>':''}</li>`).join('')+'</ol>':'<p class="small">記録はありません。</p>';
 }
 function eventHtml(e){
  const list=activityRows.filter(a=>a.entry_id===e.id).sort((a,b)=>Number(!!b.occurred_at)-Number(!!a.occurred_at)||String(b.occurred_at).localeCompare(String(a.occurred_at))||String(b.id).localeCompare(String(a.id)));
@@ -375,6 +417,13 @@ function eventHtml(e){
  const status=e.resolved?(completion?`対応完了：${esc(actorLabel(completion))} · ${esc(timestamp(completion.occurred_at))}${completion.note?' · '+esc(completion.note):''}`:'対応完了（旧データ：対応者・対応日時は記録されていません）'):'未完了';
  return `<p class="completion-summary">${status}</p><section class="confirmation-history"><h4>確認履歴（${confirmations.length}件）</h4>${activityList(confirmations)}</section><section class="activity-history"><h4>操作履歴（${operations.length}件）</h4>${activityList(operations)}${!list.length?'<p class="small">過去の対応者・対応日時は推測して補っていません。</p>':''}</section>`;
 }
+function categorizedBody(body,items){
+ const note=Rules.readNote(body,items);
+ if(!note.items.length)return esc(body);
+ const groups=[...groupedItems(note.items)].map(([key,rows])=>`<div class="note-category"><strong>${esc(categoryName(key))}</strong><ul>${rows.map(row=>`<li>${esc(row.text)}</li>`).join('')}</ul></div>`).join('');
+ return groups+(note.manual?`<div class="note-category"><strong>自由記入</strong><div>${esc(note.manual)}</div></div>`:'');
+}
+
 function supplements(e){
  return activityRows.filter(a=>a.entry_id===e.id&&a.action==='supplemented').sort((a,b)=>Number(a.workflow_revision)-Number(b.workflow_revision));
 }
@@ -404,7 +453,7 @@ function entryCard(e,compact=false){
  const corrected=activityRows.some(a=>a.entry_id===e.id&&a.action==='corrected');
  const secondary=e.archived?(canArchive?`<button class="mini" onclick="transition('${e.id}','restored')" ${busy?'disabled':''}>保管から戻す</button>`:''):`${!compact&&mine?`<button class="mini" onclick="toggleConfirm('${e.id}',true)" ${busy?'disabled':''}>確認を取り消す</button>`:''}${!compact&&e.resolved?`<button class="mini" onclick="openAction('${e.id}','reopened')" ${busy?'disabled':''}>対応を再開する</button>`:''}${!e.resolved&&!Rules.carry(e)?`<button class="mini" onclick="transition('${e.id}','carry')" ${busy?'disabled':''}>次の勤務にも残す</button>`:''}${canArchive?`<button class="mini archive-button" onclick="archiveEntry('${e.id}')" ${busy?'disabled':''}>保管する</button>`:''}`;
  const badges=`<div class="client-meta">${e.is_important?'<span class="badge red">重要</span>':''}${Rules.carry(e)?'<span class="badge amber">継続中</span>':''}${e.archived?'<span class="badge">保管済み</span>':''}${dueBadge(e)}${corrected?'<span class="badge">訂正あり</span>':''}</div>`;
- const body=`<div class="note-body">${esc(e.body)}</div>${supplementHtml(e)}`;
+ const body=`<div class="note-body">${categorizedBody(e.body,e.categorized_items)}</div>${supplementHtml(e)}`;
  const attribution=`${esc(staffName(e.created_by))} · ${esc(timestamp(e.created_at))}${e.source_label?' · 出典 '+esc(e.source_label):''}`;
  const detailsActions=compact?contentActions+secondary:secondary;
  const details=`<details class="entry-details" data-entry-details="${esc(e.id)}" ${expandedEntries.has(e.id)?'open':''}><summary>${compact?'詳細':'詳細を見る'}</summary><div class="entry-details-content">${detailsActions?`<div class="note-actions secondary-actions no-print">${detailsActions}</div>`:''}${receiptHtml(e)}${eventHtml(e)}</div></details>`;
@@ -531,48 +580,58 @@ function openEntry(cid=null){
  followDutyRollover();
  entryDraftDay=selectedDate;
  $('entryDutyPeriod').textContent=dutyPeriod(entryDraftDay);
- entryDraftId=crypto.randomUUID();lastEntryPayload=null;selectedCats=new Set();
+ entryDraftId=crypto.randomUUID();lastEntryPayload=null;entryItems=[];renderItemEditor($('entryItems'),entryItems);
  entryShift=shiftFilter==='all'?(entryDraftDay===Rules.dutyDay()?Rules.dutyShift():'day'):shiftFilter;
  for(const id of ['entryBody','dueDate','dueTime','weightInput','tempInput','spo2Input','bpSysInput','bpDiaInput','pulseInput'])$(id).value='';
- $('important').checked=false;$('carry').checked=false;$('entryStatus').textContent='';
+ $('important').checked=false;$('carry').checked=false;$('entryStatus').textContent='';$('quickItemStatus').textContent='';
  $('entryClient').value=cid||''; // Never reuse the last selected client for the floating button.
  $('entryOverlay').querySelectorAll('details').forEach(d=>d.open=false);setEntryShift(entryShift);renderCats();bodyCount();updateEntryClientButton();show('entryOverlay');$('entryOverlay').querySelector('.sheet').scrollTop=0;
 }
-function closeEntry(){if(entrySaving)return;if($('entryBody').value.trim()&&!confirm('入力中の申し送りを破棄しますか？'))return;hide('entryOverlay');}
+function closeEntry(){if(entrySaving)return;if(($('entryBody').value.trim()||entryItems.length)&&!confirm('入力中の申し送りを破棄しますか？'))return;hide('entryOverlay');}
 async function saveEntry(){
- if(entrySaving||!membership)return;const target=$('entryClient').value,body=$('entryBody').value.trim(),dueDate=$('dueDate').value||null,dueTime=$('dueTime').value||null;
+ if(entrySaving||!membership)return;
+ const {body,items,categories}=Rules.composeNote($('entryBody').value,entryItems);
+ const target=$('entryClient').value,dueDate=$('dueDate').value||null,dueTime=$('dueTime').value||null;
  if(!target||!body||[...body].length>500){$('entryStatus').textContent='利用者または全体を選択し、内容を1〜500文字で入力してください。';return;}
  if(target!=='__general__'&&!clients.some(c=>c.id===target)){ $('entryStatus').textContent='利用者を選び直してください。';return;}
  if(dueTime&&!dueDate){$('entryStatus').textContent='対応時刻を入れる場合は対応日も入力してください。';return;}
- const payload={id:entryDraftId||crypto.randomUUID(),organization_id:organization.id,scope:target==='__general__'?'general':'client',client_id:target==='__general__'?null:target,service_date:entryDraftDay,duty_date_explicit:true,shift:entryShift,body,categories:[...selectedCats],is_important:$('important').checked,carry_over:$('carry').checked||!!dueDate,resolved:false,due_date:dueDate,due_time:dueTime,created_by:session.user.id};
+ const payload={id:entryDraftId||crypto.randomUUID(),organization_id:organization.id,scope:target==='__general__'?'general':'client',client_id:target==='__general__'?null:target,service_date:entryDraftDay,duty_date_explicit:true,shift:entryShift,body,categories,categorized_items:items.length?items:null,is_important:$('important').checked,carry_over:$('carry').checked||!!dueDate,resolved:false,due_date:dueDate,due_time:dueTime,created_by:session.user.id};
  // If a response was lost, the same draft ID prevents a duplicate entry. Changed input gets a new ID.
  if(lastEntryPayload&&JSON.stringify({...payload,id:''})!==JSON.stringify({...lastEntryPayload,id:''}))payload.id=entryDraftId=crypto.randomUUID();
  lastEntryPayload=payload;entrySaving=true;$('saveBtn').disabled=true;$('entryStatus').textContent='保存中…';
  try{
-  let result=await db.from('handoff_entries').insert(payload).select('id,organization_id,created_by,body,scope,client_id,service_date,duty_date_explicit,shift,categories,is_important,carry_over,due_date,due_time');
+  let result=await db.from('handoff_entries').insert(payload).select('id,organization_id,created_by,body,scope,client_id,service_date,duty_date_explicit,shift,categories,categorized_items,is_important,carry_over,due_date,due_time');
   if(result.error?.code==='23505'){
    result=await db.from('handoff_entries').select('*').eq('id',payload.id).eq('organization_id',payload.organization_id);
    const row=requireData(result)[0];
-   if(!row||row.created_by!==payload.created_by||Object.keys(payload).some(k=>!['id','created_by','organization_id','due_time'].includes(k)&&JSON.stringify(row[k])!==JSON.stringify(payload[k]))||(row.due_time||'').slice(0,5)!==(payload.due_time||'').slice(0,5))throw Error('同じ保存IDの内容を確認できません。再読み込みしてください。');
+   if(!row||row.created_by!==payload.created_by||Object.keys(payload).some(k=>!['id','created_by','organization_id','due_time'].includes(k)&&!(k==='categorized_items'?sameCategoryItems(row[k],payload[k]):JSON.stringify(row[k])===JSON.stringify(payload[k])))||(row.due_time||'').slice(0,5)!==(payload.due_time||'').slice(0,5))throw Error('同じ保存IDの内容を確認できません。再読み込みしてください。');
   }
-  const rows=requireData(result);if(rows.length!==1||rows[0].id!==payload.id||rows[0].organization_id!==payload.organization_id||rows[0].created_by!==payload.created_by)throw Error('保存された申し送りを確認できません。');
+  const rows=requireData(result);if(rows.length!==1||rows[0].id!==payload.id||rows[0].organization_id!==payload.organization_id||rows[0].created_by!==payload.created_by||!sameCategoryItems(rows[0].categorized_items,payload.categorized_items))throw Error('保存された申し送りを確認できません。');
   hide('entryOverlay');await loadEntries();
  }catch(error){$('entryStatus').textContent=errorText(error)+' 入力は残しています。';}
  finally{entrySaving=false;$('saveBtn').disabled=false;}
 }
+function sameCategoryItems(left,right){
+ return (left?.length||0)===(right?.length||0)&&(!left?.length||left.every((item,index)=>item.category===right[index].category&&item.text===right[index].text));
+}
+
 function openContent(id,action){
  const entry=lookupEntry(id);
  if(!loaded||!entry||entry.archived||busyEntries.has(id)||action==='corrected'&&!canCorrect(entry))return;
  const correcting=action==='corrected';
- contentDraft={id,action,org:organization.id,revision:entry.workflow_revision,requestId:crypto.randomUUID()};
+ const note=correcting?Rules.readNote(entry.body,entry.categorized_items):{manual:'',items:[]};
+ contentDraft={id,action,org:organization.id,revision:entry.workflow_revision,requestId:crypto.randomUUID(),items:structuredClone(note.items),categorized:note.items.length>0};
+ renderItemEditor($('contentItems'),contentDraft.items);
+ $('contentItems').disabled=false;
  $('contentTitle').textContent=correcting?'本文を訂正':'補足を追加';
  $('contentTarget').textContent=dutyPeriod(Rules.entryDay(entry));
  $('contentDescription').textContent=correcting?'訂正前の本文は履歴に残ります。':entry.body;
  const field=$('contentText');
  field.maxLength=correcting?500:300;
- field.value=correcting?entry.body:'';
+ field.value=note.manual;
+ field.required=!contentDraft.categorized;
  field.readOnly=false;
- $('contentLabel').textContent=correcting?'訂正後の本文（500文字まで）':'補足の内容（300文字まで）';
+ $('contentLabel').textContent=correcting?(contentDraft.categorized?'自由記入':'訂正後の本文（500文字まで）'):'補足の内容（300文字まで）';
  $('contentStatus').textContent='';
  $('contentSave').disabled=false;
  $('contentDialog').showModal();
@@ -591,13 +650,15 @@ $('contentForm').onsubmit=async event=>{
  event.preventDefault();
  const draft=contentDraft,entry=lookupEntry(draft?.id);
  if(!draft||!entry||busyEntries.has(entry.id)||organization.id!==draft.org)return;
- const field=$('contentText'),text=field.value.trim(),status=$('contentStatus');
- if(!text||[...text].length>field.maxLength||draft.action==='corrected'&&text===entry.body){
+ const field=$('contentText'),status=$('contentStatus');
+ const {body:text,items}=Rules.composeNote(field.value,draft.items);
+ if(!text||[...text].length>field.maxLength||draft.action==='corrected'&&text===entry.body&&sameCategoryItems(items,entry.categorized_items)){
   status.textContent=draft.action==='corrected'?'訂正する内容を入力してください。':'補足の内容を入力してください。';return;
  }
  const submit=$('contentSave');
- submit.disabled=true;field.readOnly=true;busyEntries.add(entry.id);status.textContent='保存中…';
+ submit.disabled=true;field.readOnly=true;$('contentItems').disabled=true;busyEntries.add(entry.id);status.textContent='保存中…';
  const request={p_org:draft.org,p_entry:draft.id,p_action:draft.action,p_expected_revision:draft.revision,p_request_id:draft.requestId,p_text:text};
+ if(draft.categorized)request.p_items=items;
  try{
   const {data,error}=await db.rpc('handoff_change_content',request);
   if(error)throw error;
@@ -661,7 +722,7 @@ async function transition(id,action,note='',draft=null){
 function savedFeedback(message,entry){lastSavedEntry=entry;const box=$('operationStatus');box.replaceChildren(document.createTextNode(message));if(entry&&!entry.archived){const button=document.createElement('button');button.className='btn';button.textContent='この申し送りの履歴';button.onclick=()=>{if(lastSavedEntry?.organization_id!==organization.id)return;setDutyDate(Rules.entryDay(lastSavedEntry));followDutyDay=selectedDate===Rules.dutyDay();filterMode='all';shiftFilter='all';if(lastSavedEntry.client_id)openDetail(lastSavedEntry.client_id);else setViewMode('day');};box.append(button);}box.hidden=false;}
 function archiveEntry(id){if(confirm('履歴を残したまま、この申し送りを通常の一覧から保管しますか？ 管理者の確認画面から戻せます。'))transition(id,'archived');}
 function openAdminSettings(){if(!NexiaPermissions.can(membership,'handoff_settings',organization))return;show('adminCard');$('adminCard').scrollIntoView({behavior:'smooth',block:'start'});}
-function clearHandoffData(){++loadVersion;entries=[];receiptRows=[];activityRows=[];actionDraft=null;contentDraft=null;lastEntryPayload=null;lastSavedEntry=null;$('operationStatus').hidden=true;entrySaving=false;pendingRequests.clear();busyEntries.clear();expandedEntries.clear();expandedRooms.clear();for(const id of ['entryBody','actionNote'])$(id).value='';hide('entryOverlay');$('actionDialog').close();$('contentDialog').close();$('contentText').value='';for(const id of ['dutyList','clientList','generalList','clientTimeline'])$(id).replaceChildren();}
+function clearHandoffData(){++loadVersion;entries=[];receiptRows=[];activityRows=[];actionDraft=null;contentDraft=null;lastEntryPayload=null;lastSavedEntry=null;$('operationStatus').hidden=true;entrySaving=false;pendingRequests.clear();busyEntries.clear();expandedEntries.clear();expandedRooms.clear();for(const id of ['entryBody','actionNote'])$(id).value='';hide('entryOverlay');$('actionDialog').close();$('contentDialog').close();$('contentText').value='';entryItems=[];$('entryItems').replaceChildren();$('contentItems').replaceChildren();for(const id of ['dutyList','clientList','generalList','clientTimeline'])$(id).replaceChildren();}
 function refresh(){followDutyRollover(false);if(membership&&!document.hidden&&!hasDraft()&&!busyEntries.size){NexiaPermissions.load(db,membership,organization,session.user.id).then(()=>{ $('viewManageBtn').classList.toggle('hidden',!canManage());if(viewMode==='manage'&&!canManage())setViewMode('day');$('adminTopBtn').classList.toggle('hidden',!NexiaPermissions.can(membership,'handoff_settings',organization));if(!NexiaPermissions.can(membership,'handoff_settings',organization))hide('adminCard');return Promise.all([loadStaff(),loadQuickInputs()]);}).then(()=>loadEntries()).catch(error=>{$('summary').textContent=errorText(error);});}}
 window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
 document.addEventListener('visibilitychange',refresh);
@@ -671,15 +732,21 @@ $('quickCategoryTabs').addEventListener('click',event=>{
  const tab=event.target.closest('[data-quick-category]');
  if(tab){selectedQuickCategory=tab.dataset.quickCategory;renderCats();}
 });
+$('addCategoryNote').addEventListener('click',()=>{
+ if(!selectedQuickCategory||!appendCategoryItem(selectedQuickCategory,''))return;
+ $('entryItems').querySelector(`[data-item-index="${entryItems.length-1}"]`)?.focus();
+});
 $('quickCategoryForm').addEventListener('submit',saveQuickCategory);
 $('manageQuickCategory').addEventListener('change',chooseQuickCategory);
+bindItemEditor($('entryItems'),()=>entryItems,bodyCount);
+bindItemEditor($('contentItems'),()=>contentDraft.items,()=>{});
 init();
 
 function printPdf(){
  const w=window.open("","_blank"); if(!w){alert("ポップアップを許可してください。");return}
  function entryHtml(e){
    const due=e.due_date?' <b>【対応 '+esc(e.due_date)+(e.due_time?' '+String(e.due_time).slice(0,5):'')+'】</b>':'';
-   return '<div class="'+(e.shift==="night"?"night":"day")+'"><b>'+(e.shift==="night"?"夜勤":"日勤")+'</b> '+fmtTime(e.created_at)+' '+esc(entryStaff(e))+'　'+esc(e.body).replace(/\n/g,"<br>")+supplements(e).map(a=>'<br>補足 '+esc(timestamp(a.occurred_at))+' '+esc(actorLabel(a))+'：'+esc(a.note).replace(/\n/g,'<br>')).join('')+(e.is_important?' <b>【重要】</b>':'')+due+(Rules.carry(e)?' <b>【継続】</b>':'')+'</div>';
+   return '<div class="'+(e.shift==="night"?"night":"day")+'"><b>'+(e.shift==="night"?"夜勤":"日勤")+'</b> '+fmtTime(e.created_at)+' '+esc(entryStaff(e))+'　'+categorizedBody(e.body,e.categorized_items).replace(/\n/g,'<br>')+supplements(e).map(a=>'<br>補足 '+esc(timestamp(a.occurred_at))+' '+esc(actorLabel(a))+'：'+esc(a.note).replace(/\n/g,'<br>')).join('')+(e.is_important?' <b>【重要】</b>':'')+due+(Rules.carry(e)?' <b>【継続】</b>':'')+'</div>';
  }
  function pageRows(list){
    return list.map(c=>{
@@ -691,7 +758,7 @@ function printPdf(){
  const p1=printClients.filter(c=>["101","201","202","203","204","205","206","301","302"].includes(HandoffRooms.roomLabel(c)));
  const p2=printClients.filter(c=>!["101","201","202","203","204","205","206","301","302"].includes(HandoffRooms.roomLabel(c)));
  const general=entries.filter(e=>e.scope==="general").map(entryHtml).join("")||"";
- const css='@page{size:A4 portrait;margin:7mm}body{font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",sans-serif;font-size:9.5pt;margin:0}h1{font-size:15pt;text-align:center;margin:0 0 5px}.page{min-height:270mm;page-break-after:always}.page:last-child{page-break-after:auto}.meta{font-size:8.5pt;color:#555;margin-bottom:5px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #555;padding:5px;vertical-align:top;min-height:20mm}th{width:23%;text-align:center}.night{color:#c32645;margin:2px 0}.day{color:#111;margin:2px 0}.remarks{border:1px solid #555;padding:6px;min-height:20mm;margin-top:-1px}.remarks b{display:block;margin-bottom:4px}';
+ const css='@page{size:A4 portrait;margin:7mm}body{font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",sans-serif;font-size:9.5pt;margin:0}h1{font-size:15pt;text-align:center;margin:0 0 5px}.page{min-height:270mm;page-break-after:always}.page:last-child{page-break-after:auto}.meta{font-size:8.5pt;color:#555;margin-bottom:5px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #555;padding:5px;vertical-align:top;min-height:20mm}th{width:23%;text-align:center}.night{color:#c32645;margin:2px 0}.day{color:#111;margin:2px 0}.remarks{border:1px solid #555;padding:6px;min-height:20mm;margin-top:-1px}.remarks b{display:block;margin-bottom:4px}.note-category ul{margin:0 0 2px;padding-left:1.35em}.note-category strong{display:block}';
  const page=(rows,n,remarks)=>'<section class="page"><h1>申し送り　'+esc(viewMode==='manage'?rangeForView().from+' 〜 '+rangeForView().to:dutyPeriod(selectedDate))+'</h1><div class="meta">'+esc(organization?.name||"")+'　'+n+'ページ目</div><table>'+rows+'</table><div class="remarks"><b>（備考・全体申し送り）</b>'+remarks+'</div></section>';
  w.document.write('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>申し送り '+selectedDate+'</title><style>'+css+'</style></head><body>'+page(pageRows(p1),'1 / 2','')+page(pageRows(p2),'2 / 2',general)+'</body></html>');
  w.document.close();setTimeout(()=>{w.focus();w.print()},250);

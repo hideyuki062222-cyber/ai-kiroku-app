@@ -154,6 +154,47 @@ const [A,B,C,admin,one,two,outsider,clientA,clientB,E,oldDone,dueOnly,otherEntry
   await denied(()=>content(E,'supplemented',9,'保管後の変更'),/entry_archived/);
   await run(null,'anon');
   await denied(()=>content(E,'supplemented',9,'未ログイン'),/permission denied/);
+  await db.exec('reset role');
+  // The category catalog has a separate production-migration test. Reproduce its read contract here.
+  await db.exec(`create table public.handoff_categories(organization_id uuid,category_key text,primary key(organization_id,category_key));
+   alter table public.handoff_categories enable row level security;
+   grant select on public.handoff_categories to authenticated;
+   create policy category_read on public.handoff_categories for select to authenticated using(private.is_org_member(organization_id));`);
+  await rows("insert into public.handoff_categories values($1,'食事'),($1,'睡眠'),($2,'他施設の分類')",[A,B]);
+  const previousPosts=await rows('select * from public.handoff_entries order by id');
+  const previousActions=await rows('select * from public.handoff_activity order by id');
+  await db.exec(sql('supabase/migrations/20261202061206_handoff_categorized_items.sql'));
+  eq(oldKeys(await rows('select * from public.handoff_entries order by id'),Object.keys(previousPosts[0])),previousPosts);
+  eq(oldKeys(await rows('select * from public.handoff_activity order by id'),Object.keys(previousActions[0])),previousActions);
+
+  await run(one);
+  const items=[{category:'食事',text:'昼食を半量摂取'},{category:'睡眠',text:'昼寝30分'}];
+  const body='家族へ伝達\n昼食を半量摂取\n昼寝30分',post=uuid(60);
+  const postWithItems=(text,tags,structured,id=post)=>rows("insert into public.handoff_entries(id,organization_id,client_id,service_date,shift,body,created_by,categories,categorized_items) values($1,$2,$3,'2026-11-15','day',$4,$5,$6,$7) returning body,categories,categorized_items",[id,A,clientA,text,one,tags,JSON.stringify(structured)]);
+  await denied(()=>postWithItems('本文と分類の内容が違う',['食事','睡眠'],items),/invalid_categorized_items/);
+  await denied(()=>postWithItems(body,['食事'],items),/invalid_categorized_items/);
+  await denied(()=>postWithItems(body,['食事'],{category:'食事',text:body}),/invalid_categorized_items/);
+  await denied(()=>postWithItems(body,['他施設の分類'],[{category:'他施設の分類',text:body}]),/invalid_categorized_items/);
+  eq(await postWithItems(body,['食事','睡眠'],items),[{body,categories:['食事','睡眠'],categorized_items:items}]);
+  await denied(()=>content(post,'corrected',0,'古い画面による訂正'),/structured_correction_required/);
+  const editItems=async(rev,text,value,request=uuid(nonce++))=>(await rows('select public.handoff_change_content($1,$2,$3,$4,$5,$6,$7) result',[A,post,'corrected',rev,request,text,JSON.stringify(value)]))[0].result;
+  await run(two);
+  await denied(()=>editItems(0,body,items),/content_edit_forbidden/);
+  await receipt(post,true,0);
+  await run(one);
+  await denied(()=>editItems(0,'不整合',items),/invalid_categorized_items/);
+  const amendedItems=[{category:'睡眠',text:'昼寝20分'}],amendedBody='家族へ伝達\n昼寝20分',editRequest=uuid(nonce++);
+  const savedEdit=await editItems(0,amendedBody,amendedItems,editRequest);
+  eq(savedEdit.entry.categories,['睡眠']);
+  eq(savedEdit.entry.categorized_items,amendedItems);
+  eq((await editItems(0,amendedBody,amendedItems,editRequest)).event_id,savedEdit.event_id);
+  eq((await rows('select previous_items,revised_items,previous_body,revised_body from public.handoff_activity where id=$1',[savedEdit.event_id]))[0],{previous_items:items,revised_items:amendedItems,previous_body:body,revised_body:amendedBody});
+  eq((await rows('select revoked_at is not null revoked from public.handoff_confirmations where entry_id=$1 and user_id=$2',[post,two]))[0].revoked,true);
+  eq((await content(post,'supplemented',1,'補足のみ')).entry.categorized_items,amendedItems);
+  const plain=await editItems(2,'手入力を残す',[]);
+  eq(plain.entry.categorized_items,null);eq(plain.entry.categories,[]);
+  await run(null,'anon');
+  await denied(()=>editItems(3,'無権限の訂正',[]),/permission denied/);
   console.log(`PASS handoff database: ${checks} assertions; existing data, confirmations, history, identity, idempotency, atomicity, competing revisions, RLS and roles`);
  }finally{await db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

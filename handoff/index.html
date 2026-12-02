@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#16345b">
 <title>申し送り | NEXIA</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-category-settings">
+<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-categorized-notes">
 </head>
 <body>
 <div id="auth" class="auth hidden">
@@ -174,17 +174,12 @@
   <p id="entryDutyPeriod" class="duty-period"></p>
   <div class="field"><label>勤務区分</label><div class="segment"><button id="entryDay" class="seg active" onclick="setEntryShift('day')">☀ 日勤</button><button id="entryNight" class="seg night" onclick="setEntryShift('night')">☾ 夜勤</button><span></span></div></div>
   <details id="dueOptions" class="field"><summary>対応日・時刻（任意）</summary><div class="duebox"><input id="dueDate" type="date" aria-label="対応日"><input id="dueTime" type="time" aria-label="対応時刻"></div><div class="quicknote">対応日を設定すると、未完了の間は次の日・次の勤務にも残ります。</div></details>
-  <div class="field"><label for="entryBody">申し送り内容</label><textarea id="entryBody" maxlength="500" placeholder="次の勤務者に伝える内容を入力" oninput="bodyCount()"></textarea><div id="bodyCounter" class="counter">0/500</div></div>
-  <label class="checkrow important"><input id="important" type="checkbox">重要な申し送り</label><p class="small">注意の目印です。これだけでは翌日へ残りません。</p>
-  <label class="checkrow carry"><input id="carry" type="checkbox">📌 次の勤務にも残す</label>
-  <div class="carry-help">未完了の間、次の日・次の勤務にも表示します。「対応完了」で終了。対応日を設定すると自動で残ります。</div>
-  <div class="row"><button class="btn" onclick="closeEntry()">キャンセル</button><button id="saveBtn" class="btn primary" onclick="saveEntry()">保存する</button></div>
-  <div id="entryStatus" class="status" role="status"></div>
   <details class="quick-section">
     <summary class="quick-section-title">⚡ かんたん入力</summary>
     <div id="quickCategoryTabs" class="quick-cat-tabs"></div>
     <div id="templates"></div>
-    <div class="quicknote">カテゴリーを選んで、使いたい項目を押してください。</div>
+    <button id="addCategoryNote" class="btn" type="button" hidden>このカテゴリーに手入力</button>
+    <div id="quickItemStatus" class="quicknote" role="status"></div>
   </details>
 
   <details class="quick-section">
@@ -215,6 +210,13 @@
     </div>
     <button class="quick-add" onclick="addVitals()">＋ バイタルを申し送りに追加</button>
   </details>
+  <fieldset id="entryItems" class="categorized-editor" aria-label="カテゴリー別の入力内容" hidden></fieldset>
+  <div class="field"><label for="entryBody">自由記入</label><textarea id="entryBody" maxlength="500" placeholder="次の勤務者に伝える内容を入力" oninput="bodyCount()"></textarea><div id="bodyCounter" class="counter">0/500</div></div>
+  <label class="checkrow important"><input id="important" type="checkbox">重要な申し送り</label><p class="small">注意の目印です。これだけでは翌日へ残りません。</p>
+  <label class="checkrow carry"><input id="carry" type="checkbox">📌 次の勤務にも残す</label>
+  <div class="carry-help">未完了の間、次の日・次の勤務にも表示します。「対応完了」で終了。対応日を設定すると自動で残ります。</div>
+  <div class="row"><button class="btn" onclick="closeEntry()">キャンセル</button><button id="saveBtn" class="btn primary" onclick="saveEntry()">保存する</button></div>
+  <div id="entryStatus" class="status" role="status"></div>
  </div>
 </div>
 
@@ -240,6 +242,7 @@
     <h2 id="contentTitle"></h2>
     <p id="contentTarget" class="small"></p>
     <p id="contentDescription" class="content-context"></p>
+    <fieldset id="contentItems" class="categorized-editor" aria-label="カテゴリー別の訂正内容" hidden></fieldset>
     <label for="contentText" id="contentLabel"></label>
     <textarea id="contentText" rows="5" required></textarea>
     <div class="row">
@@ -249,5 +252,5 @@
     <p id="contentStatus" role="status"></p>
   </form>
 </dialog>
-<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-category-settings"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
+<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261202-categorized-notes"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-categorized-notes"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
 </body></html>
