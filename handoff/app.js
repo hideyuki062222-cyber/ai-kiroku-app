@@ -239,6 +239,7 @@ async function loadClients(){
  const options=list=>list.map(c=>`<option value="${esc(c.id)}">${esc(clientLabel(c))}${c.is_active?'':'（退去済み）'}</option>`).join('');
  $('entryClient').innerHTML='<option value="">利用者または全体を選択</option><option value="__general__">全体申し送り・備考</option>'+options(clients);
  $('historyClient').innerHTML=options(allClients);historyClientId=allClients[0]?.id||null;
+ $('historyCategory').replaceChildren(new Option('すべてのカテゴリー',''),...QUICK_CATEGORY_ORDER.map(category=>new Option(category,category)));
  $('listClient').innerHTML='<option value="">全部屋</option>'+options(HandoffRooms.group(clients,[]).flatMap(room=>room.clients));
  $('reviewClient').innerHTML='<option value="">全体・全利用者</option><option value="__general__">全体申し送り</option>'+options(allClients);updateEntryClientButton();
 }
@@ -284,7 +285,10 @@ async function loadEntries({keepList=false}={}){
 }
 function visibleEntries(ignoreFilter=false){
  let list=entries.filter(e=>Rules.inShift(e,shiftFilter));
- if(viewMode==='client')list=list.filter(e=>e.client_id===historyClientId);
+ if(viewMode==='client'){
+  const category=$('historyCategory').value;
+  list=list.filter(e=>e.client_id===historyClientId&&(!category||Array.isArray(e.categories)&&e.categories.includes(category)));
+ }
  if(viewMode==='day'){const activeIds=new Set(clients.map(c=>c.id)),selected=$('listClient').value;list=list.filter(e=>e.scope==='general'||activeIds.has(e.client_id)&&(!selected||e.client_id===selected));}
  if(viewMode==='manage'){
   const uid=$('reviewStaff').value,cid=$('reviewClient').value;
@@ -413,11 +417,12 @@ document.addEventListener('toggle',event=>{
 },true);
 
 function render(){
- document.querySelector('.wrap').classList.toggle('report-view',viewMode==='day'&&dayLayout==='list');
+ const compact=viewMode==='client'||viewMode==='day'&&dayLayout==='list';
+ document.querySelector('.wrap').classList.toggle('report-view',compact);
  if(!loaded)return;
  const base=visibleEntries(true),list=visibleEntries(),counts={Unread:base.filter(e=>viewMode==='manage'?Rules.awaiting(e,staffMembers,receiptRows).length>0:isUnread(e)).length,Important:base.filter(e=>e.is_important).length,Carry:base.filter(Rules.carry).length,Overdue:base.filter(e=>Rules.overdue(e)).length};
  for(const [key,count]of Object.entries(counts))$('count'+key).textContent=count;
- $('unreadLabel').textContent=viewMode==='manage'?'未確認者あり':viewMode==='day'&&dayLayout==='list'?'未確認':'自分の未確認';
+ $('unreadLabel').textContent=viewMode==='manage'?'未確認者あり':compact?'未確認':'自分の未確認';
  for(const key of ['All','Unread','Important','Carry'])$('f'+key).classList.toggle('active',filterMode===key.toLowerCase());
  for(const key of ['Unread','Important','Carry','Overdue'])$('metric'+key).classList.toggle('active',filterMode===key.toLowerCase());
  for(const key of ['All','Day','Night'])$('shift'+key).classList.toggle('active',shiftFilter===key.toLowerCase());
@@ -462,7 +467,9 @@ function followDutyRollover(reload=true){
  setDutyDate(current);if(reload)loadEntries();
 }
 setInterval(followDutyRollover,60000);
-function openDetail(cid){historyClientId=cid;$('historyClient').value=cid;setViewMode('client');}
+function openDetail(cid){
+ historyClientId=cid;$('historyClient').value=cid;$('historyCategory').value='';setViewMode('client');
+}
 function closeDetail(){hide('detailOverlay');}
 function openEntryForSelected(){closeDetail();openEntry(selectedClientId);}
 function loadHistory(){setHistoryRange(30);}
@@ -598,7 +605,7 @@ async function transition(id,action,note='',draft=null){
   return false;
  }finally{busyEntries.delete(id);render();}
 }
-function savedFeedback(message,entry){lastSavedEntry=entry;const box=$('operationStatus');box.replaceChildren(document.createTextNode(message));if(entry&&!entry.archived){const button=document.createElement('button');button.className='btn';button.textContent='この申し送りの履歴';button.onclick=()=>{if(lastSavedEntry?.organization_id!==organization.id)return;setDutyDate(Rules.entryDay(lastSavedEntry));followDutyDay=selectedDate===Rules.dutyDay();filterMode='all';shiftFilter='all';if(lastSavedEntry.client_id){historyClientId=lastSavedEntry.client_id;$('historyClient').value=historyClientId;setViewMode('client');}else setViewMode('day');};box.append(button);}box.hidden=false;}
+function savedFeedback(message,entry){lastSavedEntry=entry;const box=$('operationStatus');box.replaceChildren(document.createTextNode(message));if(entry&&!entry.archived){const button=document.createElement('button');button.className='btn';button.textContent='この申し送りの履歴';button.onclick=()=>{if(lastSavedEntry?.organization_id!==organization.id)return;setDutyDate(Rules.entryDay(lastSavedEntry));followDutyDay=selectedDate===Rules.dutyDay();filterMode='all';shiftFilter='all';if(lastSavedEntry.client_id)openDetail(lastSavedEntry.client_id);else setViewMode('day');};box.append(button);}box.hidden=false;}
 function archiveEntry(id){if(confirm('履歴を残したまま、この申し送りを通常の一覧から保管しますか？ 管理者の確認画面から戻せます。'))transition(id,'archived');}
 function openAdminSettings(){if(!NexiaPermissions.can(membership,'handoff_settings',organization))return;show('adminCard');$('adminCard').scrollIntoView({behavior:'smooth',block:'start'});}
 function clearHandoffData(){++loadVersion;entries=[];receiptRows=[];activityRows=[];actionDraft=null;contentDraft=null;lastEntryPayload=null;lastSavedEntry=null;$('operationStatus').hidden=true;entrySaving=false;pendingRequests.clear();busyEntries.clear();expandedEntries.clear();expandedRooms.clear();for(const id of ['entryBody','actionNote'])$(id).value='';hide('entryOverlay');$('actionDialog').close();$('contentDialog').close();$('contentText').value='';for(const id of ['dutyList','clientList','generalList','clientTimeline'])$(id).replaceChildren();}
