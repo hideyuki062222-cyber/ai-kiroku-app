@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#16345b">
 <title>申し送り | NEXIA</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-report-list">
+<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-history-category">
 </head>
 <body>
 <div id="auth" class="auth hidden">
@@ -117,8 +117,11 @@
 
   <section id="clientModeArea" class="card hidden">
     <div class="client-history-head">
-      <div style="flex:1"><strong>利用者別の経過</strong><div class="small">選択した日を基準に、数日間の申し送りを日付別に表示します。</div></div>
-      <select id="historyClient" onchange="changeHistoryClient(this.value)"></select>
+      <strong>利用者別の経過</strong>
+      <div class="client-history-filters">
+        <div><label for="historyClient">利用者</label><select id="historyClient" onchange="changeHistoryClient(this.value)"></select></div>
+        <div><label for="historyCategory">カテゴリー</label><select id="historyCategory" onchange="render()"></select></div>
+      </div>
     </div>
     <div class="range-switch">
       <button id="range3" class="range-btn" onclick="setHistoryRange(3)">3日</button>
@@ -241,5 +244,5 @@
     <p id="contentStatus" role="status"></p>
   </form>
 </dialog>
-<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-report-list"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
+<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-history-category"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
 </body></html>

@@ -13,11 +13,11 @@ function fixture(){
  clients:[{id:CA,organization_id:A,code:'resident-test-a',room_number:'101',display_name:'確認利用者A',sort_order:1,is_active:true},{id:CB,organization_id:B,code:'resident-test-b',room_number:'201',display_name:'確認利用者B',sort_order:1,is_active:true}],
  handoff_entries:[],handoff_confirmations:[{entry_id:C,user_id:TWO,confirmed_at:at,revoked_at:null,confirmation_revision:0}],handoff_activity:[],handoff_quick_inputs:[{id:uuid(70),organization_id:A,label:'食事を全量摂取',category:'食事',sort_order:1,created_at:at}]};
  const make=(id,body,extra={})=>({id,organization_id:A,client_id:CA,service_date:today,shift:'day',body,categories:[],is_important:false,carry_over:false,resolved:false,archived:false,workflow_revision:0,created_by:ADMIN,created_at:at,updated_at:at,scope:'client',due_date:null,due_time:null,...extra});
- tables.handoff_entries=[make(G,'全体への共通連絡',{client_id:null,scope:'general'}),make(N,'通常の申し送り'),make(I,'重要：体調の変化に注意',{is_important:true}),make(C,'日勤から夜勤・翌日にも残す',{service_date:past,carry_over:true,due_date:past,due_time:'18:00:00'}),make(D,'対応日設定済みの旧申し送り',{service_date:past,due_date:today,due_time:'00:00:00'}),make(OLD,'過去の対応完了記録',{resolved:true}),make(NIGHT,'夜勤のみの申し送り',{shift:'night',created_at:today+'T18:00:00+09:00'}),make(uuid(39),'重要だけでは翌日へ残さない',{service_date:past,is_important:true}),make(OTHER,'別施設の申し送り',{organization_id:B,client_id:CB})];
+ tables.handoff_entries=[make(G,'全体への共通連絡',{client_id:null,scope:'general'}),make(N,'通常の申し送り',{categories:['食事']}),make(I,'重要：体調の変化に注意',{is_important:true,categories:['食事','睡眠']}),make(C,'日勤から夜勤・翌日にも残す',{service_date:past,carry_over:true,due_date:past,due_time:'18:00:00',categories:['睡眠']}),make(D,'食事について手入力した旧申し送り',{service_date:past,due_date:today,due_time:'00:00:00',categories:null}),make(OLD,'過去の対応完了記録',{resolved:true}),make(NIGHT,'夜勤のみの申し送り',{shift:'night',created_at:today+'T18:00:00+09:00'}),make(uuid(39),'重要だけでは翌日へ残さない',{service_date:past,is_important:true}),make(OTHER,'別施設の申し送り',{organization_id:B,client_id:CB})];
  for(const [i,room]of ['201','202','203','204','205','206','301','302','1010'].entries())tables.clients.push({id:uuid(200+i),organization_id:A,code:'resident-'+room,room_number:room,display_name:i<2?'同名利用者':'確認利用者'+room,sort_order:20-i,is_active:true});
  tables.clients.push({id:uuid(61),organization_id:A,code:'retired-only',room_number:'401',display_name:'退去済みのみの部屋',sort_order:3,is_active:false});
  tables.clients.push({id:uuid(60),organization_id:A,code:'retired-resident',room_number:'101',display_name:'退去済み利用者',sort_order:2,is_active:false});
- tables.handoff_entries.push(make(uuid(49),'退去済みの過去申し送り',{client_id:uuid(60),is_important:true}),make(uuid(50),'201の個別申し送り',{client_id:uuid(200),is_important:true}));
+ tables.handoff_entries.push(make(uuid(49),'退去済みの過去申し送り',{client_id:uuid(60),is_important:true}),make(uuid(50),'201の個別申し送り',{client_id:uuid(200),is_important:true,categories:['食事']}));
  tables.handoff_activity.push({id:uuid(91),organization_id:A,entry_id:OLD,action:'legacy_completed',actor_user_id:null,actor_name:null,occurred_at:null,legacy:true,note:''});
  tables.handoff_activity.push({id:uuid(90),organization_id:A,entry_id:C,action:'confirmed',actor_user_id:TWO,actor_name:null,occurred_at:at,legacy:true,note:'',confirmation_revision:0});
  return tables;
@@ -158,7 +158,39 @@ async function scenario(browser,viewport,name){
   const beforeExpand=requests.length;await firstSummary.focus();await firstSummary.press('Enter');await card(N).waitFor({state:'visible'});assert.equal(requests.length,beforeExpand,'opening a room makes no API call');await first.evaluate(e=>e.scrollIntoView({block:'start'}));await screenshot(one,'expanded-room');
   const newCardHeight=await card(N).evaluate(e=>e.getBoundingClientRect().height);
   const general=one.locator('[data-room-key="general"]');await general.locator(':scope>summary').click();assert(await card(G).isVisible());await general.locator(':scope>summary').click();
-  await one.locator('#viewClientBtn').click();await one.waitForFunction(()=>loaded===true);await one.locator('#historyClient').selectOption(uuid(60));await one.waitForFunction(()=>loaded===true);assert((await one.locator('#clientTimeline').innerText()).includes('退去済みの過去申し送り'));await one.locator('#historyClient').selectOption(CA);await one.waitForFunction(()=>loaded===true);await one.locator('#viewDayBtn').click();await one.waitForFunction(()=>loaded===true);assert.equal(await card(uuid(49)).count(),0);await openRoom(one);
+  await one.locator('#viewClientBtn').click();await one.waitForFunction(()=>loaded===true);
+  const historyClient=one.locator('#historyClient'),category=one.getByLabel('カテゴリー',{exact:true});
+  const visibleHistory=()=>one.locator('#clientTimeline [data-entry-id]').evaluateAll(items=>items.map(e=>e.dataset.entryId).sort());
+  assert.equal(await category.inputValue(),'');
+  assert(await card(D).isVisible(),'uncategorized entries stay visible with the default filter');
+  const readsBeforeCategory=requests.length;
+  await category.selectOption('食事');
+  assert.deepEqual(await visibleHistory(),[N,I].sort(),'categories come from saved tags, not keywords in the body');
+  await category.selectOption('睡眠');
+  assert.deepEqual(await visibleHistory(),[I,C].sort(),'a multi-category post belongs to either selected category');
+  await screenshot(one,'history-category');
+  if(name==='mobile'){
+   await one.setViewportSize({width:320,height:900});
+   assert((await one.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=1,'history filters fit a narrow mobile screen');
+   await one.setViewportSize(viewport);
+  }
+  await category.selectOption('入浴');
+  assert.deepEqual(await visibleHistory(),[]);
+  assert.match(await one.locator('#clientTimeline').innerText(),/該当する申し送りはありません/);
+  assert.equal(requests.length,readsBeforeCategory,'changing a category does not fetch or write any records');
+  await category.selectOption('食事');
+  await historyClient.selectOption(uuid(200));await one.waitForFunction(()=>loaded===true);
+  assert.deepEqual(await visibleHistory(),[uuid(50)]);
+  await category.selectOption('');
+  await historyClient.selectOption(uuid(60));await one.waitForFunction(()=>loaded===true);
+  assert((await one.locator('#clientTimeline').innerText()).includes('退去済みの過去申し送り'));
+  await historyClient.selectOption(CA);await one.waitForFunction(()=>loaded===true);
+  await category.selectOption('入浴');
+  await one.locator('#viewDayBtn').click();await one.waitForFunction(()=>loaded===true);
+  assert(!(await category.isVisible()));
+  assert.equal(await card(uuid(49)).count(),0);await openRoom(one);
+  assert(await card(N).isVisible(),'category filtering does not affect the day report');
+  console.log(name+': per-resident categories, old entries and combined filters passed');
   await one.locator('#metricImportant').click();assert.deepEqual(await one.locator('#clientList>.room-group .room-number').allTextContents(),['101','201']);await one.locator('#fAll').click();assert.equal(await rows.count(),11);await openRoom(one);
   await one.locator('[data-room-key="room:202"]>summary').click();await one.locator('[data-room-key="room:202"] .room-add button').click();assert.equal(await one.locator('#entryClient').inputValue(),uuid(201),'room add retains exact resident ID');await one.evaluate(()=>hide('entryOverlay'));await one.locator('[data-room-key="room:202"]>summary').click();
   assert.deepEqual(await card(N).locator('.primary-actions button').allTextContents(),['確認しました','対応しました']);assert.equal(await card(N).getByRole('button',{name:'次の勤務にも残す',exact:true}).count(),0);assert.equal(await card(N).getByRole('button',{name:'保管する',exact:true}).count(),0);assert.equal(await card(N).locator('.entry-details').evaluate(e=>e.open),false);const mainSize=await card(N).locator('[data-primary-action=confirm]').evaluate(e=>({height:e.getBoundingClientRect().height,font:parseFloat(getComputedStyle(e).fontSize)}));assert(mainSize.height>=52&&mainSize.font>=16,'large readable primary buttons');
@@ -177,7 +209,7 @@ async function scenario(browser,viewport,name){
   const two=await create(TWO);await openRoom(two);await two.locator('[data-entry-id="'+N+'"]').getByRole('button',{name:'確認しました',exact:true}).click();await two.waitForFunction(id=>document.querySelector('[data-entry-id=\"'+id+'\"] [data-primary-action=confirm]')?.disabled,N);
   await one.locator('#reloadEntries').click();await one.waitForFunction(()=>loaded===true);await card(N).locator('.entry-details>summary').click();assert((await card(N).innerText()).includes('確認済み 2名'));
   await card(N).getByRole('button',{name:'確認を取り消す',exact:true}).click();await card(N).getByRole('button',{name:'確認しました',exact:true}).waitFor();assert(tables.handoff_confirmations.find(c=>c.entry_id===N&&c.user_id===TWO).revoked_at===null);assert(tables.handoff_activity.some(a=>a.entry_id===N&&a.action==='confirmation_cancelled'&&a.actor_user_id===ONE));assert(await card(N).locator('.entry-details').evaluate(e=>e.open),'details stay open after the action refresh');
-  await one.locator('#viewClientBtn').click();await one.waitForFunction(()=>loaded===true);
+  await one.locator('#viewClientBtn').click();await one.waitForFunction(()=>loaded===true);await category.selectOption('');
   console.log(name+': confirmations passed');
   // Completion is separate from confirmation, with an optional note and idempotent retry.
   await card(C).getByRole('button',{name:'対応しました',exact:true}).click();await one.locator('#actionNote').fill('連絡して対応しました');loseTransitionResponse=true;await one.locator('#actionSave').click();await one.waitForFunction(()=>document.getElementById('actionStatus').textContent.includes('入力は残しています'));
@@ -195,7 +227,7 @@ async function scenario(browser,viewport,name){
   await one.locator('#entryOverlay summary').filter({hasText:'かんたん入力'}).click();await one.locator('#templates button').first().click();await one.locator('#entryOverlay summary').filter({hasText:'体重'}).click();await one.locator('#weightInput').fill('62.8');await one.getByRole('button',{name:'追加',exact:true}).click();
   await one.locator('#entryOverlay summary').filter({hasText:'バイタル'}).click();await one.locator('#tempInput').fill('36.5');await one.getByRole('button',{name:'＋ バイタルを申し送りに追加'}).click();assert((await one.locator('#entryBody').inputValue()).includes('体重 62.8kg'));assert((await one.locator('#entryBody').inputValue()).includes('体温 36.5℃'));
   await one.locator('#important').check();await one.locator('#dueOptions summary').click();await one.locator('#dueDate').fill(today);insertLoseResponse=true;await one.locator('#saveBtn').click();await one.waitForFunction(()=>document.getElementById('entryStatus').textContent.includes('入力は残しています'));await one.locator('#saveBtn').click();await one.locator('#entryOverlay').waitFor({state:'hidden'});
-  const created=tables.handoff_entries.filter(e=>e.created_by===ONE);assert.equal(created.length,1,'lost insert response does not duplicate entries');assert(created[0].is_important&&created[0].carry_over);assert.equal(created[0].client_id,CA);assert.equal(created[0].duty_date_explicit,true);
+  const created=tables.handoff_entries.filter(e=>e.created_by===ONE);assert.equal(created.length,1,'lost insert response does not duplicate entries');assert(created[0].is_important&&created[0].carry_over);assert.equal(created[0].client_id,CA);assert.equal(created[0].duty_date_explicit,true);assert.deepEqual(created[0].categories,['食事','体調']);
   await one.locator('#dateInput').fill(R.date(new Date(today+'T12:00:00+09:00').getTime()+86400000));await one.locator('#dateInput').dispatchEvent('change');await one.waitForFunction(()=>loaded===true);assert(await card(C).isVisible());assert(await card(D).isVisible());assert(await card(created[0].id).isVisible());assert.equal(await card(I).count(),0);
   await one.getByRole('button',{name:'現在の勤務日',exact:true}).click();await one.waitForFunction(()=>loaded===true);
   failRead=true;await one.locator('#reloadEntries').click();await one.waitForFunction(()=>document.getElementById('summary').textContent.includes('読み込めません'));assert.equal(await one.locator('[data-entry-id]').count(),0);await one.locator('#reloadEntries').click();await one.waitForFunction(()=>loaded===true);
