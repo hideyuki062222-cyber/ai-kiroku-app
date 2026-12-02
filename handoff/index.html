@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#16345b">
 <title>申し送り | NEXIA</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-history-category">
+<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-category-settings">
 </head>
 <body>
 <div id="auth" class="auth hidden">
@@ -135,26 +135,31 @@
     <div class="row between"><div><strong style="font-size:18px">⚙ 管理者設定</strong><div class="small">管理者・施設編集者が入力項目を設定できます</div></div><button class="btn" onclick="window.scrollTo({top:0,behavior:'smooth'})">上へ戻る</button></div>
     <div class="admin-divider"></div>
     <p>利用者の入退居・表示名は共通の事業所管理で行います。</p><a class="btn" href="../manage/">事業所・権限管理へ</a><div class="admin-divider"></div>
-    <strong>かんたん入力の管理</strong>
-    <div class="small">ここで追加・削除したボタンが、全スタッフの「かんたん入力」に反映されます。</div>
+    <section aria-labelledby="quickCategoryTitle">
+      <h3 id="quickCategoryTitle">かんたん入力のカテゴリー</h3>
+      <form id="quickCategoryForm">
+        <fieldset id="quickCategoryFields" class="quick-category-fields" disabled>
+          <div>
+            <label for="manageQuickCategory">追加・編集するカテゴリー</label>
+            <select id="manageQuickCategory"></select>
+          </div>
+          <div>
+            <label for="quickCategoryName">カテゴリー名</label>
+            <input id="quickCategoryName" maxlength="40" placeholder="例：外出" required>
+          </div>
+          <button id="saveQuickCategory" class="btn primary" type="submit">カテゴリーを追加</button>
+        </fieldset>
+        <p id="quickCategoryUnavailable" class="small" hidden>カテゴリー設定を読み込めません。画面を再読み込みしてください。</p>
+        <div id="quickCategoryStatus" class="status" role="status"></div>
+      </form>
+    </section>
+    <div class="admin-divider"></div>
+    <h3>かんたん入力の項目</h3>
     <div class="quick-add-row" style="flex-wrap:wrap">
-  <select id="newQuickCategory" style="border:1px solid #ccd4df;border-radius:10px;padding:10px;background:#fff;min-width:130px">
-    <option value="食事">🍚 食事</option>
-    <option value="入浴">🛁 入浴</option>
-    <option value="排泄">🚻 排泄</option>
-    <option value="服薬">💊 服薬</option>
-    <option value="体調">❤️ 体調</option>
-    <option value="睡眠">🌙 睡眠</option>
-    <option value="受診">🏥 受診</option>
-    <option value="予定">📅 予定・外出</option>
-    <option value="コール">🔔 コール</option>
-    <option value="物品">📦 物品・生活</option>
-    <option value="家族連絡">☎ 家族連絡</option>
-    <option value="その他">その他</option>
-  </select>
-  <input id="newQuickInput" maxlength="80" placeholder="例：昼食半量、入浴拒否、外泊予定">
-  <button class="btn primary" onclick="addQuickInput()">追加</button>
-</div>
+      <select id="newQuickCategory" aria-label="項目を追加するカテゴリー"></select>
+      <input id="newQuickInput" maxlength="80" aria-label="追加する項目" placeholder="例：昼食半量、入浴拒否、外泊予定">
+      <button class="btn primary" onclick="addQuickInput()">追加</button>
+    </div>
     <div id="quickManageStatus" class="status"></div>
     <div id="quickManageList" class="quick-manage-list"></div>
   </section>
@@ -244,5 +249,5 @@
     <p id="contentStatus" role="status"></p>
   </form>
 </dialog>
-<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-history-category"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
+<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261201-duty-day"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-category-settings"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
 </body></html>

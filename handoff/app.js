@@ -2,17 +2,14 @@
 const SUPABASE_URL="https://pagamoaxhqszojxrpxyu.supabase.co";
 const SUPABASE_KEY="sb_publishable_GQFRQYCo2oACYAh9lj9ZyA_JqfIPJGT";
 const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-const CATS=["体調","食事","服薬","入浴","排泄","睡眠","受診","物品","家族連絡","予定","コール","その他"];
 let quickInputs=[];
 let session=null,membership=null,memberships=[],organization=null,organizations=[],clients=[],allClients=[],staffMap={},entries=[],confirmations=new Set();
 let selectedDate=HandoffRules.dutyDay(),shiftFilter="all",filterMode="all",entryShift="day",selectedCats=new Set(),selectedClientId=null;
-let viewMode="day",dayLayout="list",followDutyDay=true,historyClientId=null,historyDays=7,historyEntries=[],selectedQuickCategory="すべて";
+let viewMode="day",dayLayout="list",followDutyDay=true,historyClientId=null,historyDays=7,historyEntries=[],selectedQuickCategory="";
 
-const QUICK_CATEGORY_ORDER=["食事","入浴","排泄","服薬","体調","睡眠","受診","予定","コール","物品","家族連絡","その他"];
-const QUICK_CATEGORY_LABELS={
- "食事":"🍚 食事","入浴":"🛁 入浴","排泄":"🚻 排泄","服薬":"💊 服薬","体調":"❤️ 体調","睡眠":"🌙 睡眠",
- "受診":"🏥 受診","予定":"📅 予定・外出","コール":"🔔 コール","物品":"📦 物品・生活","家族連絡":"☎ 家族連絡","その他":"その他"
-};
+const DEFAULT_QUICK_CATEGORIES=["食事","入浴","排泄","服薬","体調","睡眠","受診","予定","コール","物品","家族連絡","その他"];
+let quickCategories=DEFAULT_QUICK_CATEGORIES.map(key=>({category_key:key,name:key}));
+let categoryEditName='',categoriesLoaded=false,categorySaving=false;
 
 function localDate(d=new Date()){return HandoffRules.date(d)}
 
@@ -30,14 +27,75 @@ function show(id){document.getElementById(id).classList.remove("hidden")} functi
 
 
 async function loadQuickInputs(){
- const {data,error}=await db.from("handoff_quick_inputs")
-   .select("id,label,category,sort_order")
-   .eq("organization_id",membership.organization_id)
-   .order("sort_order").order("created_at");
- if(error){console.error(error);quickInputs=[];return}
- quickInputs=data||[];
+ const org=membership.organization_id;
+ const [items,catalog]=await Promise.all([
+  db.from('handoff_quick_inputs').select('id,label,category,sort_order').eq('organization_id',org).order('sort_order').order('created_at'),
+  db.from('handoff_categories').select('category_key,name').eq('organization_id',org).order('sort_order').order('name').order('category_key')
+ ]);
+ if(!membership||membership.organization_id!==org)return;
+ if(items.error)console.error(items.error);
+ quickInputs=items.data||[];
+ categoriesLoaded=!catalog.error&&!!catalog.data?.length;
+ if(categoriesLoaded)quickCategories=catalog.data;
+ renderCategorySettings();
  renderCats();
  renderQuickManage();
+}
+
+function fillCategorySelect(id,firstLabel){
+ const select=$(id),selected=select.value;
+ const options=quickCategories.map(({name,category_key})=>new Option(name,category_key));
+ if(firstLabel)options.unshift(new Option(firstLabel,''));
+ select.replaceChildren(...options);
+ if(options.some(option=>option.value===selected))select.value=selected;
+}
+
+function renderCategorySettings(){
+ fillCategorySelect('historyCategory','すべてのカテゴリー');
+ fillCategorySelect('newQuickCategory');
+ fillCategorySelect('manageQuickCategory','新しいカテゴリー');
+ $('quickCategoryFields').disabled=!categoriesLoaded||categorySaving;
+ $('quickCategoryUnavailable').hidden=categoriesLoaded;
+}
+
+function chooseQuickCategory(){
+ const key=$('manageQuickCategory').value;
+ categoryEditName=quickCategories.find(row=>row.category_key===key)?.name||'';
+ $('quickCategoryName').value=categoryEditName;
+ $('saveQuickCategory').textContent=key?'名称を保存':'カテゴリーを追加';
+ $('quickCategoryStatus').textContent='';
+}
+
+async function saveQuickCategory(event){
+ event.preventDefault();
+ if(!categoriesLoaded||categorySaving||!organization||!membership)return;
+ const id=$('manageQuickCategory').value,name=$('quickCategoryName').value.trim(),previousName=categoryEditName;
+ const org=organization.id,status=$('quickCategoryStatus');
+ if(!name||[...name].length>40){status.textContent='カテゴリー名を1〜40文字で入力してください。';return;}
+ if(id&&name===previousName){status.textContent='変更する名前を入力してください。';return;}
+ categorySaving=true;$('quickCategoryFields').disabled=true;status.textContent='保存中…';
+ try{
+  await NexiaPermissions.requireEdit(db,membership,organization,session.user.id,'handoff_settings');
+  const table=db.from('handoff_categories');
+  const query=id?table.update({name}).eq('organization_id',org).eq('category_key',id).eq('name',previousName):
+   table.insert({organization_id:org,name});
+  const [saved]=requireData(await query.select('organization_id,category_key,name'));
+  if(!saved||saved.organization_id!==org||saved.name!==name||(id&&saved.category_key!==id)){
+   await loadQuickInputs();
+   chooseQuickCategory();
+   throw Error('別の職員が変更しました。最新の名称を確認してください。');
+  }
+  await loadQuickInputs();
+  if(!categoriesLoaded){status.textContent='保存しました。一覧の更新には画面の再読み込みが必要です。';return;}
+  $('manageQuickCategory').value=saved.category_key;
+  $('newQuickCategory').value=saved.category_key;
+  chooseQuickCategory();
+  status.textContent=id?'カテゴリー名を変更しました。':'カテゴリーを追加しました。';
+ }catch(error){
+  status.textContent=error.code==='23505'?'同じ名前のカテゴリーがあります。':error.message;
+ }finally{
+  categorySaving=false;$('quickCategoryFields').disabled=!categoriesLoaded;
+ }
 }
 
 function entryClientText(value){
@@ -76,27 +134,23 @@ function selectEntryClient(value){
 }
 
 function renderCats(){
- const el=document.getElementById("templates"),tabs=document.getElementById("quickCategoryTabs");
+ const el=$('templates'),tabs=$('quickCategoryTabs');
  if(!el||!tabs)return;
- const cats=QUICK_CATEGORY_ORDER.filter(cat=>quickInputs.some(x=>(x.category||"その他")===cat));
- tabs.innerHTML=['すべて',...cats].map(cat=>'<button type="button" class="quick-cat-tab '+(selectedQuickCategory===cat?'active':'')+'" onclick="setQuickCategory(\''+cat+'\')">'+(cat==="すべて"?"すべて":QUICK_CATEGORY_LABELS[cat]||esc(cat))+'</button>').join("");
- if(!quickInputs.length){el.innerHTML='<span class="small">かんたん入力が登録されていません。</span>';return}
- if(selectedQuickCategory!=="すべて"&&!cats.includes(selectedQuickCategory))selectedQuickCategory="すべて";
- const showCats=selectedQuickCategory==="すべて"?cats:[selectedQuickCategory];
- let html="";
- for(const cat of showCats){
-   const items=quickInputs.filter(x=>(x.category||"その他")===cat);
-   if(!items.length)continue;
-   if(selectedQuickCategory==="すべて") html+='<div class="quick-group-title">'+esc(QUICK_CATEGORY_LABELS[cat]||cat)+'</div>';
-   html+='<div class="quick-buttons">'+items.map(x=>{
-     const i=quickInputs.indexOf(x);
-     return '<button class="cat" type="button" onclick="addTemplate('+i+')">'+esc(x.label)+'</button>';
-   }).join("")+'</div>';
- }
- el.innerHTML=html||'<span class="small">このカテゴリーには項目がありません。</span>';
+ const categoriesWithItems=quickCategories.filter(row=>quickInputs.some(item=>(item.category||'その他')===row.category_key));
+ const groups=[{category_key:'',name:'すべて'},...quickCategories];
+ if(!groups.some(row=>row.category_key===selectedQuickCategory))selectedQuickCategory='';
+ tabs.innerHTML=groups.map(({category_key,name})=>{
+  const selected=selectedQuickCategory===category_key;
+  return `<button type="button" class="quick-cat-tab ${selected?'active':''}" data-quick-category="${esc(category_key)}" aria-pressed="${selected}">${esc(name)}</button>`;
+ }).join('');
+ if(!quickInputs.length){el.textContent='かんたん入力が登録されていません。';return;}
+ const visible=selectedQuickCategory?categoriesWithItems.filter(row=>row.category_key===selectedQuickCategory):categoriesWithItems;
+ el.innerHTML=visible.map(({category_key,name})=>{
+  const heading=selectedQuickCategory?'':'<div class="quick-group-title">'+esc(name)+'</div>';
+  const buttons=quickInputs.map((item,i)=>(item.category||'その他')===category_key?`<button class="cat" type="button" onclick="addTemplate(${i})">${esc(item.label)}</button>`:'').join('');
+  return heading+'<div class="quick-buttons">'+buttons+'</div>';
+ }).join('')||'<span class="small">このカテゴリーには項目がありません。</span>';
 }
-
-function setQuickCategory(cat){selectedQuickCategory=cat;renderCats()}
 
 function appendBody(text){
  const el=document.getElementById("entryBody");
@@ -139,10 +193,10 @@ function renderQuickManage(){
  const el=document.getElementById("quickManageList"); if(!el)return;
  if(!quickInputs.length){el.innerHTML='<span class="small">登録なし</span>';return}
  let html="";
- for(const cat of QUICK_CATEGORY_ORDER){
-   const items=quickInputs.filter(x=>(x.category||"その他")===cat);
+ for(const {category_key,name} of quickCategories){
+   const items=quickInputs.filter(x=>(x.category||"その他")===category_key);
    if(!items.length)continue;
-   html+='<div style="width:100%;font-size:12px;font-weight:900;color:#667489;margin-top:7px">'+esc(QUICK_CATEGORY_LABELS[cat]||cat)+'</div>';
+   html+='<div style="width:100%;font-size:12px;font-weight:900;color:#667489;margin-top:7px">'+esc(name)+'</div>';
    html+=items.map(x=>'<span class="quick-manage-item">'+esc(x.label)+'<button type="button" class="mini" onclick="editQuickInput(\''+x.id+'\')">編集</button><button class="quick-delete" title="削除" onclick="deleteQuickInput(\''+x.id+'\')">×</button></span>').join("");
  }
  el.innerHTML=html;
@@ -239,7 +293,6 @@ async function loadClients(){
  const options=list=>list.map(c=>`<option value="${esc(c.id)}">${esc(clientLabel(c))}${c.is_active?'':'（退去済み）'}</option>`).join('');
  $('entryClient').innerHTML='<option value="">利用者または全体を選択</option><option value="__general__">全体申し送り・備考</option>'+options(clients);
  $('historyClient').innerHTML=options(allClients);historyClientId=allClients[0]?.id||null;
- $('historyCategory').replaceChildren(new Option('すべてのカテゴリー',''),...QUICK_CATEGORY_ORDER.map(category=>new Option(category,category)));
  $('listClient').innerHTML='<option value="">全部屋</option>'+options(HandoffRooms.group(clients,[]).flatMap(room=>room.clients));
  $('reviewClient').innerHTML='<option value="">全体・全利用者</option><option value="__general__">全体申し送り</option>'+options(allClients);updateEntryClientButton();
 }
@@ -609,11 +662,17 @@ function savedFeedback(message,entry){lastSavedEntry=entry;const box=$('operatio
 function archiveEntry(id){if(confirm('履歴を残したまま、この申し送りを通常の一覧から保管しますか？ 管理者の確認画面から戻せます。'))transition(id,'archived');}
 function openAdminSettings(){if(!NexiaPermissions.can(membership,'handoff_settings',organization))return;show('adminCard');$('adminCard').scrollIntoView({behavior:'smooth',block:'start'});}
 function clearHandoffData(){++loadVersion;entries=[];receiptRows=[];activityRows=[];actionDraft=null;contentDraft=null;lastEntryPayload=null;lastSavedEntry=null;$('operationStatus').hidden=true;entrySaving=false;pendingRequests.clear();busyEntries.clear();expandedEntries.clear();expandedRooms.clear();for(const id of ['entryBody','actionNote'])$(id).value='';hide('entryOverlay');$('actionDialog').close();$('contentDialog').close();$('contentText').value='';for(const id of ['dutyList','clientList','generalList','clientTimeline'])$(id).replaceChildren();}
-function refresh(){followDutyRollover(false);if(membership&&!document.hidden&&!hasDraft()&&!busyEntries.size){NexiaPermissions.load(db,membership,organization,session.user.id).then(()=>{ $('viewManageBtn').classList.toggle('hidden',!canManage());if(viewMode==='manage'&&!canManage())setViewMode('day');$('adminTopBtn').classList.toggle('hidden',!NexiaPermissions.can(membership,'handoff_settings',organization));if(!NexiaPermissions.can(membership,'handoff_settings',organization))hide('adminCard');return loadStaff();}).then(()=>loadEntries()).catch(error=>{$('summary').textContent=errorText(error);});}}
+function refresh(){followDutyRollover(false);if(membership&&!document.hidden&&!hasDraft()&&!busyEntries.size){NexiaPermissions.load(db,membership,organization,session.user.id).then(()=>{ $('viewManageBtn').classList.toggle('hidden',!canManage());if(viewMode==='manage'&&!canManage())setViewMode('day');$('adminTopBtn').classList.toggle('hidden',!NexiaPermissions.can(membership,'handoff_settings',organization));if(!NexiaPermissions.can(membership,'handoff_settings',organization))hide('adminCard');return Promise.all([loadStaff(),loadQuickInputs()]);}).then(()=>loadEntries()).catch(error=>{$('summary').textContent=errorText(error);});}}
 window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
 document.addEventListener('visibilitychange',refresh);
 window.addEventListener('beforeunload',e=>{if(hasDraft()||entrySaving||busyEntries.size){e.preventDefault();e.returnValue='';}});
 db.auth.onAuthStateChange((event,s)=>{if(event==='SIGNED_OUT'){clearHandoffData();session=null;location.replace('../home/');}});
+$('quickCategoryTabs').addEventListener('click',event=>{
+ const tab=event.target.closest('[data-quick-category]');
+ if(tab){selectedQuickCategory=tab.dataset.quickCategory;renderCats();}
+});
+$('quickCategoryForm').addEventListener('submit',saveQuickCategory);
+$('manageQuickCategory').addEventListener('change',chooseQuickCategory);
 init();
 
 function printPdf(){

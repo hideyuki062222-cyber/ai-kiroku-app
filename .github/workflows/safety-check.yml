@@ -81,6 +81,7 @@ jobs:
           node tests/handoff_rules.cjs
           node tests/handoff_rooms.cjs
           node tests/handoff_database.cjs
+          node tests/handoff_categories_database.cjs
           node tests/facility_editor_database.cjs
           node tests/attendance_shift_database.cjs
           node tests/meal_extras_database.cjs

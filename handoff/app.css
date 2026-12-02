@@ -165,3 +165,10 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
  .duty-list-controls select{width:100%}
  .duty-entry{padding:.35rem .5rem}
 }
+
+.quick-category-fields{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+.quick-category-fields label{display:block;font-size:14px;font-weight:700;margin-bottom:4px}
+.quick-category-fields select,.quick-category-fields input,#newQuickCategory{width:100%;min-width:0;border:1px solid #ccd4df;border-radius:10px;padding:8px;background:#fff;font-size:16px}
+#newQuickCategory{width:auto;max-width:100%;min-width:140px}
+#quickCategoryStatus:empty{display:none}
+@media(max-width:600px){.quick-category-fields{grid-template-columns:minmax(0,1fr)}}

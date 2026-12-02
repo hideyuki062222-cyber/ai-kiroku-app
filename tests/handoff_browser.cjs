@@ -12,6 +12,7 @@ function fixture(){
  organization_members:[{organization_id:A,user_id:ADMIN,role:'admin',staff_name:'確認管理者',created_at:at},{organization_id:A,user_id:ONE,role:'staff',staff_name:'確認職員',created_at:at},{organization_id:A,user_id:TWO,role:'staff',staff_name:'確認職員',created_at:at},{organization_id:B,user_id:ONE,role:'staff',staff_name:'施設Bの確認職員',created_at:at}],
  clients:[{id:CA,organization_id:A,code:'resident-test-a',room_number:'101',display_name:'確認利用者A',sort_order:1,is_active:true},{id:CB,organization_id:B,code:'resident-test-b',room_number:'201',display_name:'確認利用者B',sort_order:1,is_active:true}],
  handoff_entries:[],handoff_confirmations:[{entry_id:C,user_id:TWO,confirmed_at:at,revoked_at:null,confirmation_revision:0}],handoff_activity:[],handoff_quick_inputs:[{id:uuid(70),organization_id:A,label:'食事を全量摂取',category:'食事',sort_order:1,created_at:at}]};
+ tables.handoff_categories=[A,B].flatMap(organization_id=>['食事','入浴','排泄','服薬','体調','睡眠','受診','予定','コール','物品','家族連絡','その他'].map((name,index)=>({organization_id,category_key:name,name,sort_order:index+100})));
  const make=(id,body,extra={})=>({id,organization_id:A,client_id:CA,service_date:today,shift:'day',body,categories:[],is_important:false,carry_over:false,resolved:false,archived:false,workflow_revision:0,created_by:ADMIN,created_at:at,updated_at:at,scope:'client',due_date:null,due_time:null,...extra});
  tables.handoff_entries=[make(G,'全体への共通連絡',{client_id:null,scope:'general'}),make(N,'通常の申し送り',{categories:['食事']}),make(I,'重要：体調の変化に注意',{is_important:true,categories:['食事','睡眠']}),make(C,'日勤から夜勤・翌日にも残す',{service_date:past,carry_over:true,due_date:past,due_time:'18:00:00',categories:['睡眠']}),make(D,'食事について手入力した旧申し送り',{service_date:past,due_date:today,due_time:'00:00:00',categories:null}),make(OLD,'過去の対応完了記録',{resolved:true}),make(NIGHT,'夜勤のみの申し送り',{shift:'night',created_at:today+'T18:00:00+09:00'}),make(uuid(39),'重要だけでは翌日へ残さない',{service_date:past,is_important:true}),make(OTHER,'別施設の申し送り',{organization_id:B,client_id:CB})];
  for(const [i,room]of ['201','202','203','204','205','206','301','302','1010'].entries())tables.clients.push({id:uuid(200+i),organization_id:A,code:'resident-'+room,room_number:room,display_name:i<2?'同名利用者':'確認利用者'+room,sort_order:20-i,is_active:true});
@@ -71,6 +72,28 @@ async function scenario(browser,viewport,name){
     const order=url.searchParams.get('order');if(order)list.sort((a,b)=>{for(const p of order.split(',')){const [k,dir]=p.split('.');const c=String(a[k]??'').localeCompare(String(b[k]??''));if(c)return dir==='desc'?-c:c;}return 0;});
     list=list.slice(Number(url.searchParams.get('offset')||0),Number(url.searchParams.get('offset')||0)+Number(url.searchParams.get('limit')||1000));
     return respond(req.headers().accept?.includes('application/vnd.pgrst.object+json')?list[0]||null:list);
+   }
+   if(url.pathname==='/rest/v1/handoff_categories'&&['POST','PATCH'].includes(req.method())){
+    const p=JSON.parse(req.postData()),org=p.organization_id||url.searchParams.get('organization_id').slice(3);
+    if(!tables.organization_members.some(m=>m.organization_id===org&&m.user_id===uid&&m.role==='admin'))return respond({code:'42501',message:'forbidden'},403);
+    const rows=tables.handoff_categories.filter(row=>row.organization_id===org);
+    if(rows.some(row=>row.name===p.name))return respond({code:'23505',message:'duplicate'},409);
+    if(req.method()==='POST'){
+     const added={...p,category_key:uuid(eventSeq++),sort_order:1000};
+     tables.handoff_categories.push(added);
+     return respond([added],201);
+    }
+    const row=rows.find(row=>match(row.category_key,url.searchParams.get('category_key'))&&match(row.name,url.searchParams.get('name')));
+    if(!row)return respond([]);
+    row.name=p.name;
+    return respond([row]);
+   }
+   if(req.method()==='POST'&&url.pathname==='/rest/v1/handoff_quick_inputs'){
+    const p=JSON.parse(req.postData());
+    assert.equal(uid,ADMIN);
+    assert(tables.handoff_categories.some(row=>row.organization_id===p.organization_id&&row.category_key===p.category));
+    tables.handoff_quick_inputs.push({...p,id:uuid(eventSeq++),created_at:at});
+    return respond([],201);
    }
    if(req.method()==='POST'&&url.pathname==='/rest/v1/handoff_entries'){
     const p=JSON.parse(req.postData());assert.equal(p.created_by,uid);assert(orgs.includes(p.organization_id));
@@ -316,9 +339,43 @@ async function scenario(browser,viewport,name){
   assert.equal(await card(early).count(),0);
   assert.equal(await card(overnight.id).count(),0);
   console.log(name+': night stays together across midnight');
+  await admin.locator('#adminTopBtn').click();
+  await admin.locator('#quickCategoryName').fill('外出・帰宅');
+  await admin.locator('#saveQuickCategory').click();
+  await admin.locator('#quickCategoryStatus').getByText('カテゴリーを追加しました。').waitFor();
+  const addedCategory=tables.handoff_categories.find(c=>c.organization_id===A&&c.name==='外出・帰宅');
+  assert.equal(await admin.locator('#newQuickCategory').inputValue(),addedCategory.category_key);
+  await admin.locator('#newQuickInput').fill('外出から戻られた');
+  await admin.locator('#adminCard').getByRole('button',{name:'追加',exact:true}).click();
+  await admin.locator('#quickManageList').getByText('外出から戻られた').waitFor();
+  await admin.locator('#manageQuickCategory').selectOption('食事');
+  await admin.locator('#quickCategoryName').fill('食事・水分');
+  await admin.locator('#saveQuickCategory').click();
+  await admin.locator('#quickCategoryStatus').getByText('カテゴリー名を変更しました。').waitFor();
+  assert.equal(tables.handoff_categories.find(c=>c.organization_id===B&&c.category_key==='食事').name,'食事');
+  assert(tables.handoff_entries.find(e=>e.id===N).categories.includes('食事'));
+  await admin.locator('#quickCategoryForm').scrollIntoViewIfNeeded();
+  await screenshot(admin,'category-settings');
+  await one.reload();await one.waitForFunction(()=>loaded===true&&window.__nexiaStaffNameReady===true);
+  assert(!(await one.locator('#adminTopBtn').isVisible()));
+  await one.locator('#viewClientBtn').click();await one.waitForFunction(()=>loaded===true);
+  await one.locator('#historyCategory').selectOption({label:'食事・水分'});
+  assert(await card(N).isVisible(),'renaming a category retains history for its old key');
+  await one.evaluate(cid=>openEntry(cid),CA);
+  await one.locator('#entryOverlay summary').filter({hasText:'かんたん入力'}).click();
+  await one.locator('#quickCategoryTabs').getByRole('button',{name:'外出・帰宅',exact:true}).click();
+  await one.locator('#templates').getByRole('button',{name:'外出から戻られた'}).click();
+  await one.locator('#saveBtn').click();
+  await one.locator('#entryOverlay').waitFor({state:'hidden'});
+  await one.waitForFunction(()=>loaded===true);
+  await one.locator('#historyCategory').selectOption({label:'外出・帰宅'});
+  assert(await one.locator('#clientTimeline').getByText('外出から戻られた').isVisible());
+  assert.deepEqual(tables.handoff_entries.find(e=>e.body==='外出から戻られた').categories,[addedCategory.category_key]);
+  console.log(name+': category creation, rename, templates, and stable history passed');
   // Facility switch retains authentication but never displays A data under B.
   await one.clock.setFixedTime(new Date(today+'T20:00:00+09:00'));
   await one.locator('#orgSwitch').selectOption(B);await one.waitForFunction(()=>typeof loaded!=='undefined'&&loaded===true&&organization.id==='00000000-0000-4000-8000-000000000002');assert.equal(await one.locator('[data-entry-id="'+N+'"]').count(),0);await openRoom(one,'201');assert(await one.locator('[data-entry-id="'+OTHER+'"]').isVisible());
+  assert.equal(await one.locator('#historyCategory option[value="'+addedCategory.category_key+'"]').count(),0);
   await one.evaluate(cid=>openEntry(cid),CB);await one.locator('#entryBody').fill('ログアウト時に破棄する入力');await one.evaluate(()=>db.auth.signOut());await one.locator('#login').waitFor({state:'visible'});assert(!await one.evaluate(()=>localStorage.getItem('sb-pagamoaxhqszojxrpxyu-auth-token')));
   results.push({viewport:viewport.width,beforeRoomHeight,afterRoomHeight,roomCount:11,roomSummaryHeight:roomSize.height,beforeCardHeight:oldCardHeight,afterCardHeight:newCardHeight,beforeInputHeight:beforeHeight,afterInputHeight:afterHeight,confirmationsAndSelfCancel:true,lostResponseRetries:true,completionAndReopen:true,concurrentUpdateRejected:true,legacyUnknownPreserved:true,dayNightAndNextDay:true,adminReview:true,archiveHistoryRetained:true,facilitySwitch:true});
   assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);console.log(JSON.stringify({name,results,requests:requests.length,errors,unexpectedRequests:blocked}));fs.writeFileSync(path.join(output,name+'.json'),JSON.stringify({name,results,errors,blocked},null,2));
