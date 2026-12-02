@@ -24,5 +24,17 @@
  const awaiting=(e,members,receipts)=>members.filter(m=>m.user_id!==e.created_by&&!receipts.some(c=>c.entry_id===e.id&&c.user_id===m.user_id&&active(c)));
  const prioritize=(items,uid,receipts,now=new Date())=>[...items].sort((a,b)=>Number(overdue(b,now))-Number(overdue(a,now))||Number(b.is_important)-Number(a.is_important)||Number(unread(b,uid,receipts))-Number(unread(a,uid,receipts))||String(b.created_at).localeCompare(String(a.created_at))||String(a.id).localeCompare(String(b.id)));
  const lastCompletion=(id,events)=>events.filter(e=>e.entry_id===id&&e.action==='completed').sort((a,b)=>Number(b.workflow_revision)-Number(a.workflow_revision)||String(b.occurred_at).localeCompare(String(a.occurred_at)))[0]||null;
- return Object.freeze({date,moveDay,dutyDay,dutyShift,entryDay,carry,inShift,onDay,overdue,active,unread,awaiting,prioritize,lastCompletion});
+ const itemText=items=>items.map(item=>item.text).join('\n');
+ function composeNote(manual,items){
+  const selected=items.map(({category,text})=>({category,text:text.trim()})).filter(item=>item.text);
+  return {body:[manual.trim(),itemText(selected)].filter(Boolean).join('\n'),items:selected,categories:[...new Set(selected.map(item=>item.category))]};
+ }
+ function readNote(body,items){
+  if(!Array.isArray(items)||!items.length||items.some(item=>typeof item?.category!=='string'||typeof item.text!=='string'||!item.text))return {manual:body,items:[]};
+  const tail=itemText(items);
+  if(body===tail)return {manual:'',items};
+  if(body.endsWith('\n'+tail))return {manual:body.slice(0,-tail.length-1),items};
+  return {manual:body,items:[]};
+ }
+ return Object.freeze({date,moveDay,dutyDay,dutyShift,entryDay,carry,inShift,onDay,overdue,active,unread,awaiting,prioritize,lastCompletion,composeNote,readNote});
 });

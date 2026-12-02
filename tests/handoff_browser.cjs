@@ -108,7 +108,7 @@ async function scenario(browser,viewport,name){
     const isConfirmation=url.pathname.endsWith('handoff_confirm_current');
     const isContent=url.pathname.endsWith('handoff_change_content');
     const common=['p_org','p_entry','p_expected_revision','p_request_id'];
-    assert.deepEqual(Object.keys(p).sort(),[...common,...(isConfirmation?['p_confirmed','p_entry_revision']:['p_action',isContent?'p_text':'p_note'])].sort());
+    assert.deepEqual(Object.keys(p).sort(),[...common,...(isConfirmation?['p_confirmed','p_entry_revision']:['p_action',isContent?'p_text':'p_note']),...(isContent&&p.p_items?['p_items']:[])].sort());
     const cached=cache.get(p.p_request_id);if(cached)return respond({...cached,already_applied:true});
     if(isConfirmation){
      if(e.workflow_revision!==p.p_entry_revision)return respond({message:'confirmation_conflict'},400);
@@ -127,7 +127,15 @@ async function scenario(browser,viewport,name){
      if(correction&&e.created_by!==uid&&uid!==ADMIN)return respond({message:'content_edit_forbidden'},403);
      e.workflow_revision++;
      const a=event(e,p.p_action,uid,p.p_request_id,correction?'':p.p_text,e.workflow_revision);
-     if(correction){a.previous_body=e.body;a.revised_body=e.body=p.p_text;}
+     if(correction){
+      a.previous_body=e.body;a.revised_body=e.body=p.p_text;
+      a.previous_items=e.categorized_items??null;
+      if(p.p_items){
+       e.categorized_items=p.p_items.length?p.p_items:null;
+       e.categories=[...new Set(p.p_items.map(item=>item.category))];
+      }
+      a.revised_items=e.categorized_items??null;
+     }
      for(const c of tables.handoff_confirmations.filter(c=>c.entry_id===e.id&&!c.revoked_at)){
       c.revoked_at=a.occurred_at;c.confirmation_revision++;
      }
@@ -251,9 +259,29 @@ async function scenario(browser,viewport,name){
   await one.getByRole('button',{name:'＋ 申し送り',exact:true}).click();assert.equal(await one.locator('#entryClient').inputValue(),'');await one.locator('#saveBtn').click();assert((await one.locator('#entryStatus').innerText()).includes('利用者または全体'));
   await one.locator('#entryClientButton').click();await one.locator('#clientSearch').fill('101');await one.locator('#clientPickerList button').filter({hasText:'確認利用者A'}).click();
   await one.locator('#entryOverlay summary').filter({hasText:'かんたん入力'}).click();await one.locator('#templates button').first().click();await one.locator('#entryOverlay summary').filter({hasText:'体重'}).click();await one.locator('#weightInput').fill('62.8');await one.getByRole('button',{name:'追加',exact:true}).click();
-  await one.locator('#entryOverlay summary').filter({hasText:'バイタル'}).click();await one.locator('#tempInput').fill('36.5');await one.getByRole('button',{name:'＋ バイタルを申し送りに追加'}).click();assert((await one.locator('#entryBody').inputValue()).includes('体重 62.8kg'));assert((await one.locator('#entryBody').inputValue()).includes('体温 36.5℃'));
+  await one.locator('#entryOverlay summary').filter({hasText:'バイタル'}).click();await one.locator('#tempInput').fill('36.5');await one.getByRole('button',{name:'＋ バイタルを申し送りに追加'}).click();assert.equal(await one.locator('#entryBody').inputValue(),'');
+  const itemEditors=one.locator('#entryItems textarea');
+  assert.deepEqual(await itemEditors.evaluateAll(fields=>fields.map(field=>field.value)),['食事を全量摂取','体重 62.8kg','バイタル：体温 36.5℃']);
+  await one.locator('#quickCategoryTabs').getByRole('button',{name:'睡眠',exact:true}).click();
+  await one.locator('#addCategoryNote').click();
+  await one.locator('#entryItems').getByRole('textbox',{name:'睡眠の内容'}).fill('昼寝30分');
+  await one.locator('#entryBody').fill('家族へ連絡済み');
   await one.locator('#important').check();await one.locator('#dueOptions summary').click();await one.locator('#dueDate').fill(today);insertLoseResponse=true;await one.locator('#saveBtn').click();await one.waitForFunction(()=>document.getElementById('entryStatus').textContent.includes('入力は残しています'));await one.locator('#saveBtn').click();await one.locator('#entryOverlay').waitFor({state:'hidden'});
-  const created=tables.handoff_entries.filter(e=>e.created_by===ONE);assert.equal(created.length,1,'lost insert response does not duplicate entries');assert(created[0].is_important&&created[0].carry_over);assert.equal(created[0].client_id,CA);assert.equal(created[0].duty_date_explicit,true);assert.deepEqual(created[0].categories,['食事','体調']);
+  const created=tables.handoff_entries.filter(e=>e.created_by===ONE);assert.equal(created.length,1,'lost insert response does not duplicate entries');assert(created[0].is_important&&created[0].carry_over);assert.equal(created[0].client_id,CA);assert.equal(created[0].duty_date_explicit,true);assert.deepEqual(created[0].categories,['食事','体調','睡眠']);
+  assert.deepEqual(created[0].categorized_items,[{category:'食事',text:'食事を全量摂取'},{category:'体調',text:'体重 62.8kg'},{category:'体調',text:'バイタル：体温 36.5℃'},{category:'睡眠',text:'昼寝30分'}]);
+  const structuredCard=card(created[0].id);
+  await openRoom(one);
+  assert.deepEqual(await structuredCard.locator('.note-body .note-category > strong').allTextContents(),['食事','体調','睡眠','自由記入']);
+  await structuredCard.getByRole('button',{name:'本文を訂正'}).click();
+  assert.equal(await one.locator('#contentText').inputValue(),'家族へ連絡済み');
+  await one.locator('#contentItems textarea').first().fill('昼食は半量');
+  await one.locator('#contentSave').click();
+  await one.locator('#contentDialog').waitFor({state:'hidden'});
+  await structuredCard.locator('.note-body .note-category li').getByText('昼食は半量',{exact:true}).waitFor();
+  assert(await structuredCard.locator('.note-body').getByText('家族へ連絡済み',{exact:true}).isVisible());
+  await structuredCard.locator('.entry-details>summary').click();
+  assert((await structuredCard.locator('.correction-history').textContent()).includes('食事を全量摂取'));
+  console.log(name+': structured entry, display, correction and audit passed');
   await one.locator('#dateInput').fill(R.date(new Date(today+'T12:00:00+09:00').getTime()+86400000));await one.locator('#dateInput').dispatchEvent('change');await one.waitForFunction(()=>loaded===true);assert(await card(C).isVisible());assert(await card(D).isVisible());assert(await card(created[0].id).isVisible());assert.equal(await card(I).count(),0);
   await one.getByRole('button',{name:'現在の勤務日',exact:true}).click();await one.waitForFunction(()=>loaded===true);
   failRead=true;await one.locator('#reloadEntries').click();await one.waitForFunction(()=>document.getElementById('summary').textContent.includes('読み込めません'));assert.equal(await one.locator('[data-entry-id]').count(),0);await one.locator('#reloadEntries').click();await one.waitForFunction(()=>loaded===true);
@@ -370,6 +398,7 @@ async function scenario(browser,viewport,name){
   await one.waitForFunction(()=>loaded===true);
   await one.locator('#historyCategory').selectOption({label:'外出・帰宅'});
   assert(await one.locator('#clientTimeline').getByText('外出から戻られた').isVisible());
+  assert(await one.locator('#clientTimeline .note-category > strong').getByText('外出・帰宅',{exact:true}).isVisible());
   assert.deepEqual(tables.handoff_entries.find(e=>e.body==='外出から戻られた').categories,[addedCategory.category_key]);
   console.log(name+': category creation, rename, templates, and stable history passed');
   // Facility switch retains authentication but never displays A data under B.

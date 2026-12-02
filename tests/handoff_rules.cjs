@@ -26,8 +26,6 @@ eq(R.lastCompletion('e',[]),null,'legacy resolved: no invented actor');
 const events=[{entry_id:'e',action:'completed',workflow_revision:1},{entry_id:'e',action:'reopened',workflow_revision:2},{entry_id:'e',action:'completed',workflow_revision:3}];
 eq(R.lastCompletion('e',events).workflow_revision,3);
 eq(R.prioritize([e,{...e,id:'important',is_important:true},{...due,id:'overdue'}],'reader',[],new Date('2026-11-16T00:00:00Z')).map(e=>e.id),['overdue','important','e']);
-console.log(`PASS handoff rules: ${count} assertions; shifts, next day, flags, JST deadlines, receipts and history`);
-
 const morning=new Date('2026-12-02T09:29:59+09:00');
 eq(R.dutyDay(new Date('2026-12-01T17:30:00+09:00')),'2026-12-01');
 eq(R.dutyDay(new Date('2026-12-02T00:00:00+09:00')),'2026-12-01','midnight stays on duty date');
@@ -45,3 +43,11 @@ eq(R.entryDay({...legacy,shift:'day'}),'2026-12-02','day shifts are never moved'
 eq(R.entryDay({...legacy,created_at:'2026-12-03T01:00:00+09:00'}),'2026-12-02','manually backdated old posts are kept');
 eq(R.onDay(legacy,'2026-12-01'),true);
 eq(R.onDay(legacy,'2026-12-02'),false);
+
+const typed=[{category:'食事',text:' 昼食を半量摂取 '},{category:'睡眠',text:'\n'},{category:'食事',text:'水分150mL\nむせなし'}];
+const note=R.composeNote('申し送り\n追加の観察',typed);
+eq(note,{body:'申し送り\n追加の観察\n昼食を半量摂取\n水分150mL\nむせなし',items:[{category:'食事',text:'昼食を半量摂取'},{category:'食事',text:'水分150mL\nむせなし'}],categories:['食事']});
+eq(R.readNote(note.body,note.items),{manual:'申し送り\n追加の観察',items:note.items});
+eq(R.readNote('体調の旧記録\n続き',null),{manual:'体調の旧記録\n続き',items:[]});
+eq(R.readNote('本文と内容が一致しない場合',note.items),{manual:'本文と内容が一致しない場合',items:[]});
+console.log(`PASS handoff rules: ${count} assertions; shifts, deadlines, receipts and categorized content`);
