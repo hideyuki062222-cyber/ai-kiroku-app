@@ -417,11 +417,12 @@ document.addEventListener('toggle',event=>{
 },true);
 
 function render(){
- document.querySelector('.wrap').classList.toggle('report-view',viewMode==='day'&&dayLayout==='list');
+ const compact=viewMode==='client'||viewMode==='day'&&dayLayout==='list';
+ document.querySelector('.wrap').classList.toggle('report-view',compact);
  if(!loaded)return;
  const base=visibleEntries(true),list=visibleEntries(),counts={Unread:base.filter(e=>viewMode==='manage'?Rules.awaiting(e,staffMembers,receiptRows).length>0:isUnread(e)).length,Important:base.filter(e=>e.is_important).length,Carry:base.filter(Rules.carry).length,Overdue:base.filter(e=>Rules.overdue(e)).length};
  for(const [key,count]of Object.entries(counts))$('count'+key).textContent=count;
- $('unreadLabel').textContent=viewMode==='manage'?'未確認者あり':viewMode==='day'&&dayLayout==='list'?'未確認':'自分の未確認';
+ $('unreadLabel').textContent=viewMode==='manage'?'未確認者あり':compact?'未確認':'自分の未確認';
  for(const key of ['All','Unread','Important','Carry'])$('f'+key).classList.toggle('active',filterMode===key.toLowerCase());
  for(const key of ['Unread','Important','Carry','Overdue'])$('metric'+key).classList.toggle('active',filterMode===key.toLowerCase());
  for(const key of ['All','Day','Night'])$('shift'+key).classList.toggle('active',shiftFilter===key.toLowerCase());

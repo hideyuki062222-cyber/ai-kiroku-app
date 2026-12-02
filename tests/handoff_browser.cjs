@@ -161,6 +161,9 @@ async function scenario(browser,viewport,name){
   await one.locator('#viewClientBtn').click();await one.waitForFunction(()=>loaded===true);
   const historyClient=one.locator('#historyClient'),category=one.getByLabel('カテゴリー',{exact:true});
   const visibleHistory=()=>one.locator('#clientTimeline [data-entry-id]').evaluateAll(items=>items.map(e=>e.dataset.entryId).sort());
+  await one.evaluate(()=>window.scrollTo(0,0));
+  const pickerBox=await category.boundingBox();
+  assert(pickerBox&&pickerBox.y+pickerBox.height<=viewport.height,'category is reachable on the initial view');
   assert.equal(await category.inputValue(),'');
   assert(await card(D).isVisible(),'uncategorized entries stay visible with the default filter');
   const readsBeforeCategory=requests.length;
