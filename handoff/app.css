@@ -137,7 +137,7 @@ body{font-size:16px;line-height:1.6}.sub,.small,.status,.quicknote,.carry-help,.
 .duty-action strong{font-size:.84rem}
 .duty-action span{font-size:.73rem;text-decoration:underline;text-underline-offset:2px}
 .duty-action.done{background:#e9f6ef;border-color:#abd0ba;color:#175c3c}
-.duty-entry>.entry-details{justify-self:end;margin:0;border:0}
+.duty-entry>.entry-details{grid-column:-2/-1;justify-self:end;margin:0;border:0}
 .duty-entry>.entry-details>summary{min-height:44px;padding:.65rem 3px;font-size:.85rem}
 .duty-entry>.entry-details[open]{grid-column:1/-1;justify-self:stretch;border-top:1px solid var(--line)}
 @media(max-width:720px){

@@ -177,7 +177,13 @@ async function scenario(browser,viewport,name){
   }
   await screenshot(one,'duty-list');
   assert.equal(await card(N).locator('[data-list-action=confirm]').count(),0);
-  assert(await card(N).locator('[data-list-action=complete]').isEnabled());
+  assert.equal(await card(N).locator('.duty-entry-actions').count(),0);
+  assert.equal(await card(N).getByText('未対応',{exact:true}).count(),0);
+  assert.equal(await card(I).locator('[data-list-action=complete]').count(),0);
+  assert(await card(C).locator('[data-list-action=complete]').isEnabled());
+  assert(await card(D).locator('[data-list-action=complete]').isEnabled(),'an older date-only follow-up can still be completed');
+  await one.evaluate(id=>openAction(id,'completed'),N);
+  assert(await one.locator('#actionDialog').isHidden());
   assert(await card(I).locator('[data-list-action=confirm]').isEnabled());
   const beforeRegularConfirmation=requests.length;
   await one.evaluate(id=>toggleConfirm(id,false),N);
@@ -238,17 +244,26 @@ async function scenario(browser,viewport,name){
   console.log(name+': per-resident categories, old entries and combined filters passed');
   await one.locator('#metricImportant').click();assert.deepEqual(await one.locator('#clientList>.room-group .room-number').allTextContents(),['101','201']);await one.locator('#fAll').click();assert.equal(await rows.count(),11);await openRoom(one);
   await one.locator('[data-room-key="room:202"]>summary').click();await one.locator('[data-room-key="room:202"] .room-add button').click();assert.equal(await one.locator('#entryClient').inputValue(),uuid(201),'room add retains exact resident ID');await one.evaluate(()=>hide('entryOverlay'));await one.locator('[data-room-key="room:202"]>summary').click();
-  assert.deepEqual(await card(N).locator('.primary-actions button').allTextContents(),['対応しました']);
+  assert.equal(await card(N).locator('.primary-actions, .entry-statuses').count(),0);
+  assert.deepEqual(await card(I).locator('.primary-actions button').allTextContents(),['確認しました']);
+  assert.deepEqual(await card(C).locator('.primary-actions button').allTextContents(),['対応しました']);
   assert.equal(await card(N).getByText('自分は未確認',{exact:true}).count(),0);
   assert.equal(await card(N).getByRole('button',{name:'次の勤務にも残す',exact:true}).count(),0);
   assert.equal(await card(N).locator('.entry-details').evaluate(e=>e.open),false);
   const mainSize=await card(I).locator('[data-primary-action=confirm]').evaluate(e=>({height:e.getBoundingClientRect().height,font:parseFloat(getComputedStyle(e).fontSize)}));
   assert(mainSize.height>=52&&mainSize.font>=16,'large readable primary buttons');
-  const requestCount=requests.length;await card(N).locator('.entry-details>summary').focus();await card(N).locator('.entry-details>summary').press('Enter');await card(N).getByRole('button',{name:'次の勤務にも残す',exact:true}).waitFor();assert.equal(requests.length,requestCount,'opening details does not save or fetch data');await card(N).locator('.entry-details>summary').click();
+  const requestCount=requests.length;await card(N).locator('.entry-details>summary').focus();await card(N).locator('.entry-details>summary').press('Enter');await card(N).getByRole('button',{name:'次の勤務にも残す',exact:true}).waitFor();assert.equal(requests.length,requestCount,'opening details does not save or fetch data');
+  assert.equal(await card(N).locator('.completion-summary').count(),0);
+  await card(N).locator('.entry-details>summary').click();
   await one.evaluate(()=>document.activeElement?.blur());await card(N).scrollIntoViewIfNeeded();await screenshot(one,'after-card');await one.evaluate(()=>window.scrollTo(0,0));
   await screenshot(one,'after-list');assert(!(await one.locator('#viewManageBtn').isVisible()));
   assert.equal(await card(uuid(39)).count(),0,'important alone does not carry to next day');assert(await card(C).isVisible());assert(await card(D).isVisible());assert.equal(await card(OTHER).count(),0);
-  assert((await card(OLD).innerText()).includes('対応済み'));assert(await card(OLD).locator('[data-primary-action=complete]').isDisabled());await card(OLD).locator('.entry-details>summary').click();assert((await card(OLD).innerText()).includes('対応者・対応日時は記録されていません'));await card(OLD).locator('.entry-details>summary').click();assert.equal(await card(OLD).locator('[data-activity="completed"]').count(),0);
+  assert.equal(await card(OLD).locator('[data-primary-action=complete]').count(),0);
+  await card(OLD).locator('.entry-details>summary').click();
+  assert((await card(OLD).innerText()).includes('対応者・対応日時は記録されていません'));
+  assert.equal(await card(OLD).getByRole('button',{name:'対応を再開する'}).count(),0);
+  await card(OLD).locator('.entry-details>summary').click();
+  assert.equal(await card(OLD).locator('[data-activity="completed"]').count(),0);
   await one.evaluate(cid=>openEntry(cid),CA);const afterHeight=await one.locator('#entryOverlay .sheet').evaluate(e=>e.scrollHeight);assert(afterHeight>=beforeHeight);assert((await one.locator('#entryDutyPeriod').innerText()).includes('9:30'));
   assert.equal(await one.locator('#entryOverlay .quick-section[open]').count(),0);await screenshot(one,'after-input');await one.evaluate(()=>hide('entryOverlay'));
   await one.locator('#shiftNight').click();assert(await card(C).isVisible());assert(await card(D).isVisible());assert.equal(await card(I).count(),0);await one.locator('#shiftAll').click();
@@ -270,6 +285,8 @@ async function scenario(browser,viewport,name){
   assert.equal(tables.handoff_activity.filter(a=>a.entry_id===C&&a.action==='completed').length,1);assert(await card(C).locator('[data-primary-action=complete]').isDisabled());await card(C).locator('.entry-details>summary').click();assert((await card(C).innerText()).includes('連絡して対応しました'));await card(C).screenshot({path:path.join(output,name+'-details-card.png')});assert(!tables.handoff_confirmations.some(c=>c.entry_id===C&&c.user_id===ONE),'completion never marks read automatically');
   await card(C).getByRole('button',{name:'対応を再開する',exact:true}).click();await one.locator('#actionNote').fill('次の勤務でも再確認');await one.locator('#actionSave').click();await one.locator('#actionDialog').waitFor({state:'hidden'});assert.equal(tables.handoff_activity.filter(a=>a.entry_id===C&&['completed','reopened'].includes(a.action)).length,2);
   // An external update while a dialog is open must reject the stale revision.
+  await card(I).locator('.entry-details>summary').click();
+  await card(I).getByRole('button',{name:'次の勤務にも残す',exact:true}).click();
   await card(I).getByRole('button',{name:'対応しました',exact:true}).click();const conflicting=tables.handoff_entries.find(e=>e.id===I);conflicting.resolved=true;conflicting.workflow_revision++;event(conflicting,'completed',TWO,uuid(eventSeq++),'別端末で完了',conflicting.workflow_revision);
   await one.locator('#actionNote').fill('競合する入力');await one.locator('#actionSave').click();await one.waitForFunction(()=>document.getElementById('actionStatus').textContent.includes('別の職員'));assert(await one.locator('#actionSave').isDisabled());assert.equal(tables.handoff_activity.filter(a=>a.entry_id===I&&a.action==='completed').length,1);await one.locator('#actionDialog').getByRole('button',{name:'キャンセル',exact:true}).click();
   await one.locator('#viewDayBtn').click();await one.waitForFunction(()=>loaded===true);
@@ -367,6 +384,7 @@ async function scenario(browser,viewport,name){
   assert.equal(await one.evaluate(()=>entryDraftDay),today);
   await one.locator('#entryBody').fill('午前2時に保存した新しい申し送り');
   await one.locator('#important').check();
+  await one.locator('#carry').check();
   await one.locator('#saveBtn').click();
   await one.locator('.duty-night').getByText('午前2時に保存した新しい申し送り').waitFor();
   const overnight=tables.handoff_entries.find(e=>e.body==='午前2時に保存した新しい申し送り');
@@ -382,7 +400,7 @@ async function scenario(browser,viewport,name){
   await check.click();await check.getByText('自分の投稿',{exact:true}).waitFor();
   await work.click();await one.locator('#actionNote').fill('夜勤で対応を確認しました');await one.locator('#actionSave').click();
   await work.getByText('✓ 対応済み',{exact:true}).waitFor();
-  assert.equal(await neighbor.locator('[data-list-action="complete"] strong').textContent(),'未対応');
+  assert.equal(await neighbor.locator('[data-list-action="complete"]').count(),0);
   await work.click();await one.locator('#actionNote').fill('再対応が必要');await one.locator('#actionSave').click();
   await work.getByText('未対応',{exact:true}).waitFor();
   assert.equal(await row.locator('.entry-details').evaluate(e=>e.open),false);
@@ -392,7 +410,7 @@ async function scenario(browser,viewport,name){
   await one.waitForFunction(()=>loaded===true);
   assert(await card(nextNight).isVisible());
   assert.equal(await card(early).count(),0);
-  assert.equal(await card(overnight.id).count(),0);
+  assert(await card(overnight.id).isVisible(),'reopened follow-up carries into the next duty date');
   console.log(name+': night stays together across midnight');
   await admin.locator('#adminTopBtn').click();
   await admin.locator('#quickCategoryName').fill('外出・帰宅');
