@@ -401,9 +401,10 @@ function visibleEntries(ignoreFilter=false){
 function dueBadge(e){return !e.due_date?'':`<span class="badge ${Rules.overdue(e)?'due-over':'amber'}">対応 ${esc(e.due_date)} ${esc(e.due_time?String(e.due_time).slice(0,5):'')}${Rules.overdue(e)?'・期限超過':''}</span>`;}
 function receiptHtml(e){
  const active=receiptRows.filter(c=>c.entry_id===e.id&&Rules.active(c));
- if(!e.is_important&&!active.length)return '';
+ const needsConfirmation=Rules.needsConfirmation(e);
+ if(!needsConfirmation&&!active.length)return '';
  let html=`<section class="receipt-section"><h4>確認状況</h4><div class="receipt-summary">確認済み ${active.length}名${active.length?'：'+active.map(c=>esc(displayStaff(c.user_id,c.staff_name))+'（'+esc(timestamp(c.confirmed_at))+'）').join('、'):''}</div></section>`;
- if(canManage()&&e.is_important)html+=`<section class="review-matrix"><h4>全職員の確認状況</h4><p class="small">現在所属するログイン職員。確認・取消の操作は本人だけが行えます。</p><ul>${staffMembers.map(m=>{
+ if(canManage()&&needsConfirmation)html+=`<section class="review-matrix"><h4>全職員の確認状況</h4><p class="small">現在所属するログイン職員。確認・取消の操作は本人だけが行えます。</p><ul>${staffMembers.map(m=>{
   const c=receiptFor(e.id,m.user_id),confirmed=Rules.active(c);return `<li data-reader="${esc(m.user_id)}"><span>${esc(displayStaff(m.user_id))}</span><span>${confirmed?'確認済み '+esc(timestamp(c.confirmed_at)):m.user_id===e.created_by?'投稿者':'未確認'}</span></li>`;
  }).join('')}</ul></section>`;
  return html;
@@ -416,7 +417,7 @@ function eventHtml(e){
  const confirmations=list.filter(a=>['confirmed','confirmation_cancelled'].includes(a.action)),operations=list.filter(a=>!['confirmed','confirmation_cancelled'].includes(a.action));
  const completion=Rules.lastCompletion(e.id,activityRows);
  const status=e.resolved?(completion?`対応完了：${esc(actorLabel(completion))} · ${esc(timestamp(completion.occurred_at))}${completion.note?' · '+esc(completion.note):''}`:'対応完了（旧データ：対応者・対応日時は記録されていません）'):Rules.carry(e)?'未完了':'';
- const confirmationHistory=e.is_important||confirmations.length?`<section class="confirmation-history"><h4>確認履歴（${confirmations.length}件）</h4>${activityList(confirmations)}</section>`:'';
+ const confirmationHistory=Rules.needsConfirmation(e)||confirmations.length?`<section class="confirmation-history"><h4>確認履歴（${confirmations.length}件）</h4>${activityList(confirmations)}</section>`:'';
  return `${status?`<p class="completion-summary">${status}</p>`:''}${confirmationHistory}<section class="activity-history"><h4>操作履歴（${operations.length}件）</h4>${activityList(operations)}${!list.length?'<p class="small">過去の対応者・対応日時は推測して補っていません。</p>':''}</section>`;
 }
 function categorizedBody(body,items){

@@ -11,16 +11,16 @@ function fixture(){
  const tables={organizations:[{id:A,name:'確認施設A',is_active:true,created_at:at},{id:B,name:'確認施設B',is_active:true,created_at:at}],
  organization_members:[{organization_id:A,user_id:ADMIN,role:'admin',staff_name:'確認管理者',created_at:at},{organization_id:A,user_id:ONE,role:'staff',staff_name:'確認職員',created_at:at},{organization_id:A,user_id:TWO,role:'staff',staff_name:'確認職員',created_at:at},{organization_id:B,user_id:ONE,role:'staff',staff_name:'施設Bの確認職員',created_at:at}],
  clients:[{id:CA,organization_id:A,code:'resident-test-a',room_number:'101',display_name:'確認利用者A',sort_order:1,is_active:true},{id:CB,organization_id:B,code:'resident-test-b',room_number:'201',display_name:'確認利用者B',sort_order:1,is_active:true}],
- handoff_entries:[],handoff_confirmations:[{entry_id:C,user_id:TWO,confirmed_at:at,revoked_at:null,confirmation_revision:0}],handoff_activity:[],handoff_quick_inputs:[{id:uuid(70),organization_id:A,label:'食事を全量摂取',category:'食事',sort_order:1,created_at:at}]};
+ handoff_entries:[],handoff_confirmations:[C,G].map(entry_id=>({entry_id,user_id:TWO,confirmed_at:at,revoked_at:null,confirmation_revision:0})),handoff_activity:[],handoff_quick_inputs:[{id:uuid(70),organization_id:A,label:'食事を全量摂取',category:'食事',sort_order:1,created_at:at}]};
  tables.handoff_categories=[A,B].flatMap(organization_id=>['食事','入浴','排泄','服薬','体調','睡眠','受診','予定','コール','物品','家族連絡','その他'].map((name,index)=>({organization_id,category_key:name,name,sort_order:index+100})));
  const make=(id,body,extra={})=>({id,organization_id:A,client_id:CA,service_date:today,shift:'day',body,categories:[],is_important:false,carry_over:false,resolved:false,archived:false,workflow_revision:0,created_by:ADMIN,created_at:at,updated_at:at,scope:'client',due_date:null,due_time:null,...extra});
- tables.handoff_entries=[make(G,'全体への共通連絡',{client_id:null,scope:'general'}),make(N,'通常の申し送り',{categories:['食事']}),make(I,'重要：体調の変化に注意',{is_important:true,categories:['食事','睡眠']}),make(C,'日勤から夜勤・翌日にも残す',{service_date:past,carry_over:true,due_date:past,due_time:'18:00:00',categories:['睡眠']}),make(D,'食事について手入力した旧申し送り',{service_date:past,due_date:today,due_time:'00:00:00',categories:null}),make(OLD,'過去の対応完了記録',{resolved:true}),make(NIGHT,'夜勤のみの申し送り',{shift:'night',created_at:today+'T18:00:00+09:00'}),make(uuid(39),'重要だけでは翌日へ残さない',{service_date:past,is_important:true}),make(OTHER,'別施設の申し送り',{organization_id:B,client_id:CB})];
+ tables.handoff_entries=[make(G,'全体への共通連絡',{client_id:null,scope:'general',is_important:true}),make(N,'通常の申し送り',{categories:['食事']}),make(I,'重要：体調の変化に注意',{is_important:true,categories:['食事','睡眠']}),make(C,'日勤から夜勤・翌日にも残す',{service_date:past,carry_over:true,due_date:past,due_time:'18:00:00',categories:['睡眠']}),make(D,'食事について手入力した旧申し送り',{service_date:past,due_date:today,due_time:'00:00:00',categories:null}),make(OLD,'過去の対応完了記録',{resolved:true}),make(NIGHT,'夜勤のみの申し送り',{shift:'night',created_at:today+'T18:00:00+09:00'}),make(uuid(39),'重要だけでは翌日へ残さない',{service_date:past,is_important:true}),make(OTHER,'別施設の申し送り',{organization_id:B,client_id:CB})];
  for(const [i,room]of ['201','202','203','204','205','206','301','302','1010'].entries())tables.clients.push({id:uuid(200+i),organization_id:A,code:'resident-'+room,room_number:room,display_name:i<2?'同名利用者':'確認利用者'+room,sort_order:20-i,is_active:true});
  tables.clients.push({id:uuid(61),organization_id:A,code:'retired-only',room_number:'401',display_name:'退去済みのみの部屋',sort_order:3,is_active:false});
  tables.clients.push({id:uuid(60),organization_id:A,code:'retired-resident',room_number:'101',display_name:'退去済み利用者',sort_order:2,is_active:false});
  tables.handoff_entries.push(make(uuid(49),'退去済みの過去申し送り',{client_id:uuid(60),is_important:true}),make(uuid(50),'201の個別申し送り',{client_id:uuid(200),is_important:true,categories:['食事']}));
  tables.handoff_activity.push({id:uuid(91),organization_id:A,entry_id:OLD,action:'legacy_completed',actor_user_id:null,actor_name:null,occurred_at:null,legacy:true,note:''});
- tables.handoff_activity.push({id:uuid(90),organization_id:A,entry_id:C,action:'confirmed',actor_user_id:TWO,actor_name:null,occurred_at:at,legacy:true,note:'',confirmation_revision:0});
+ for(const [index,entry_id]of [C,G].entries())tables.handoff_activity.push({id:uuid(90+index*2),organization_id:A,entry_id,action:'confirmed',actor_user_id:TWO,actor_name:null,occurred_at:at,legacy:true,note:'',confirmation_revision:0});
  return tables;
 }
 const server=http.createServer((req,res)=>{
@@ -177,6 +177,8 @@ async function scenario(browser,viewport,name){
   }
   await screenshot(one,'duty-list');
   assert.equal(await card(N).locator('[data-list-action=confirm]').count(),0);
+  assert.equal(await card(G).locator('[data-list-action=confirm]').count(),0);
+  assert(await card(G).getByText('重要',{exact:true}).isVisible());
   assert.equal(await card(N).locator('.duty-entry-actions').count(),0);
   assert.equal(await card(N).getByText('未対応',{exact:true}).count(),0);
   assert.equal(await card(I).locator('[data-list-action=complete]').count(),0);
@@ -185,15 +187,18 @@ async function scenario(browser,viewport,name){
   await one.evaluate(id=>openAction(id,'completed'),N);
   assert(await one.locator('#actionDialog').isHidden());
   assert(await card(I).locator('[data-list-action=confirm]').isEnabled());
-  const beforeRegularConfirmation=requests.length;
-  await one.evaluate(id=>toggleConfirm(id,false),N);
-  assert.equal(requests.length,beforeRegularConfirmation);
+  const beforeExcludedConfirmations=requests.length;
+  await one.evaluate(ids=>Promise.all(ids.map(id=>toggleConfirm(id,false))),[N,G]);
+  assert.equal(requests.length,beforeExcludedConfirmations);
+  assert.equal(await one.locator('#countUnread').textContent(),'2');
   await one.locator('#metricUnread').click();
+  assert.equal(await card(G).count(),0);
   assert.equal(await card(N).count(),0);
   assert(await card(I).isVisible());
   await one.locator('#fAll').click();
   assert(!(await one.locator('#fAll').isVisible()));
   await one.locator('#metricImportant').click();
+  assert(await card(G).isVisible());
   assert.equal(await card(N).count(),0);
   await one.locator('#fAll').click();
   assert(await card(N).isVisible());
@@ -205,7 +210,9 @@ async function scenario(browser,viewport,name){
   const afterRoomHeight=await one.locator('#clientList').evaluate(e=>e.getBoundingClientRect().height);assert(afterRoomHeight<beforeRoomHeight,'collapsed room list reduces vertical length');await one.locator('#clientList').evaluate(e=>e.parentElement.scrollIntoView({block:'start'}));await screenshot(one,'after-rooms');if(name==='mobile'){await one.setViewportSize({width:320,height:900});assert((await one.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=1,'room list fits 320px');await one.setViewportSize(viewport);}
   const beforeExpand=requests.length;await firstSummary.focus();await firstSummary.press('Enter');await card(N).waitFor({state:'visible'});assert.equal(requests.length,beforeExpand,'opening a room makes no API call');await first.evaluate(e=>e.scrollIntoView({block:'start'}));await screenshot(one,'expanded-room');
   const newCardHeight=await card(N).evaluate(e=>e.getBoundingClientRect().height);
-  const general=one.locator('[data-room-key="general"]');await general.locator(':scope>summary').click();assert(await card(G).isVisible());await general.locator(':scope>summary').click();
+  const general=one.locator('[data-room-key="general"]');await general.locator(':scope>summary').click();assert(await card(G).isVisible());
+  assert.equal(await card(G).locator('[data-primary-action=confirm]').count(),0);
+  await general.locator(':scope>summary').click();
   await one.locator('#viewClientBtn').click();await one.waitForFunction(()=>loaded===true);
   const historyClient=one.locator('#historyClient'),category=one.getByLabel('カテゴリー',{exact:true});
   const visibleHistory=()=>one.locator('#clientTimeline [data-entry-id]').evaluateAll(items=>items.map(e=>e.dataset.entryId).sort());
@@ -325,6 +332,12 @@ async function scenario(browser,viewport,name){
   console.log(name+': input, next day and reload passed');
   // Administrators see all staff states and can filter by immutable identity, client and date.
   const admin=await create(ADMIN);await admin.locator('#viewManageBtn').click();await admin.waitForFunction(()=>loaded===true);const managed=id=>admin.locator('[data-entry-id="'+id+'"]');
+  await managed(G).locator('.entry-details>summary').click();
+  assert.equal(await managed(G).locator('[data-primary-action=confirm], .review-matrix').count(),0);
+  assert(await managed(G).locator('.confirmation-history [data-activity=confirmed]').isVisible());
+  await admin.locator('#metricUnread').click();
+  assert.equal(await managed(G).count(),0);
+  await admin.locator('#fAll').click();
   await managed(N).locator('.entry-details>summary').click();assert((await managed(N).locator('[data-reader="'+ONE+'"]').innerText()).includes('未確認'));assert((await managed(N).locator('[data-reader="'+TWO+'"]').innerText()).includes('確認済み'));assert(await managed(N).locator('.confirmation-history').isVisible());assert(await managed(N).locator('.activity-history').isVisible());
   await admin.locator('#reviewStaff').selectOption(TWO);await admin.locator('#reviewClient').selectOption(CA);assert(await managed(N).isVisible());await admin.locator('#metricUnread').click();assert(await managed(N).isVisible());await admin.locator('#fAll').click();await screenshot(admin,'admin-review');
   await admin.locator('#reviewStaff').selectOption('');if(!await managed(N).locator('.entry-details').evaluate(e=>e.open))await managed(N).locator('.entry-details>summary').click();await managed(N).getByRole('button',{name:'一覧から削除する',exact:true}).click();await admin.waitForFunction(id=>!entries.some(e=>e.id===id),N);assert(tables.handoff_entries.find(e=>e.id===N).archived);assert(tables.handoff_activity.some(a=>a.entry_id===N&&a.action==='confirmed'));
