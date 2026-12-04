@@ -65,16 +65,16 @@
     </div>
     </div>
     <div class="metric-grid" aria-label="申し送りの件数">
-      <button id="metricUnread" onclick="setFilter('unread')"><strong id="countUnread">—</strong><span id="unreadLabel">自分の未確認</span></button>
+      <button id="metricUnread" onclick="setFilter('unread')"><strong id="countUnread">—</strong><span id="unreadLabel">重要・未確認</span></button>
       <button id="metricImportant" onclick="setFilter('important')"><strong id="countImportant">—</strong><span>重要</span></button>
       <button id="metricCarry" onclick="setFilter('carry')"><strong id="countCarry">—</strong><span>継続中</span></button>
       <button id="metricOverdue" onclick="setFilter('overdue')"><strong id="countOverdue">—</strong><span>期限超過</span></button>
     </div>
-    <p class="rule-help">「重要」は注意の目印。「次の勤務にも残す」は未完了の引き継ぎです。重要だけでは翌日へ残りません。</p>
+    <p class="rule-help">「重要」を付けた申し送りは、読んだ職員が確認を記録できます。「次の勤務にも残す」は未完了の引き継ぎです。重要だけでは翌日へ残りません。</p>
     <div id="manageFilters" class="hidden">
       <div class="manage-filters"><label>開始日<input id="reviewFrom" type="date" onchange="loadEntries()"></label><label>終了日<input id="reviewTo" type="date" onchange="loadEntries()"></label><label>職員（投稿・確認・対応）<select id="reviewStaff" onchange="render()"></select></label><label>利用者<select id="reviewClient" onchange="render()"></select></label></div>
-      <label class="checkrow"><input id="includeArchived" type="checkbox" onchange="loadEntries()">保管済みも表示する</label>
-      <p class="small">確認対象は、現在所属するログイン職員（投稿者を除く）です。各申し送りで全員の確認状況を開けます。</p>
+      <label class="checkrow"><input id="includeArchived" type="checkbox" onchange="loadEntries()">削除済みも表示する</label>
+      <p class="small">重要な申し送りの確認対象は、現在所属するログイン職員（投稿者を除く）です。</p>
     </div>
     <div class="handoff-actions">
     <div class="segment">
@@ -84,7 +84,7 @@
     </div>
     <div class="row between no-print"><div class="filters">
       <button id="fAll" class="chip active" onclick="setFilter('all')">絞り込みを解除</button>
-      <button id="fUnread" class="chip" onclick="setFilter('unread')">未確認</button>
+      <button id="fUnread" class="chip" onclick="setFilter('unread')">重要・未確認</button>
       <button id="fImportant" class="chip" onclick="setFilter('important')">重要</button>
       <button id="fCarry" class="chip" onclick="setFilter('carry')">継続中</button>
     </div>
@@ -212,7 +212,7 @@
   </details>
   <fieldset id="entryItems" class="categorized-editor" aria-label="カテゴリー別の入力内容" hidden></fieldset>
   <div class="field"><label for="entryBody">自由記入</label><textarea id="entryBody" maxlength="500" placeholder="次の勤務者に伝える内容を入力" oninput="bodyCount()"></textarea><div id="bodyCounter" class="counter">0/500</div></div>
-  <label class="checkrow important"><input id="important" type="checkbox">重要な申し送り</label><p class="small">注意の目印です。これだけでは翌日へ残りません。</p>
+  <label class="checkrow important"><input id="important" type="checkbox">重要な申し送り</label><p class="small">読んだ職員に確認を求めるときに付けます。これだけでは翌日へ残りません。</p>
   <label class="checkrow carry"><input id="carry" type="checkbox">📌 次の勤務にも残す</label>
   <div class="carry-help">未完了の間、次の日・次の勤務にも表示します。「対応完了」で終了。対応日を設定すると自動で残ります。</div>
   <div class="row"><button class="btn" onclick="closeEntry()">キャンセル</button><button id="saveBtn" class="btn primary" onclick="saveEntry()">保存する</button></div>
@@ -252,5 +252,5 @@
     <p id="contentStatus" role="status"></p>
   </form>
 </dialog>
-<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261202-categorized-notes"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261202-categorized-notes"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
+<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261204-important"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261204-important"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
 </body></html>

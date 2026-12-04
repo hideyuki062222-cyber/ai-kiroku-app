@@ -20,8 +20,9 @@
  const onDay=(e,day)=>!e.archived&&(entryDay(e)===day||(entryDay(e)<day&&carry(e)));
  const overdue=(e,now=new Date())=>!e.archived&&!e.resolved&&!!e.due_date&&now.getTime()>new Date(e.due_date+'T'+(e.due_time?String(e.due_time).slice(0,8):'23:59:59')+'+09:00').getTime();
  const active=c=>!!c&&!c.revoked_at;
- const unread=(e,uid,receipts)=>e.created_by!==uid&&!receipts.some(c=>c.entry_id===e.id&&c.user_id===uid&&active(c));
- const awaiting=(e,members,receipts)=>members.filter(m=>m.user_id!==e.created_by&&!receipts.some(c=>c.entry_id===e.id&&c.user_id===m.user_id&&active(c)));
+ const needsConfirmation=e=>e.is_important===true&&!e.archived;
+ const unread=(e,uid,receipts)=>needsConfirmation(e)&&e.created_by!==uid&&!receipts.some(c=>c.entry_id===e.id&&c.user_id===uid&&active(c));
+ const awaiting=(e,members,receipts)=>needsConfirmation(e)?members.filter(m=>m.user_id!==e.created_by&&!receipts.some(c=>c.entry_id===e.id&&c.user_id===m.user_id&&active(c))):[];
  const prioritize=(items,uid,receipts,now=new Date())=>[...items].sort((a,b)=>Number(overdue(b,now))-Number(overdue(a,now))||Number(b.is_important)-Number(a.is_important)||Number(unread(b,uid,receipts))-Number(unread(a,uid,receipts))||String(b.created_at).localeCompare(String(a.created_at))||String(a.id).localeCompare(String(b.id)));
  const lastCompletion=(id,events)=>events.filter(e=>e.entry_id===id&&e.action==='completed').sort((a,b)=>Number(b.workflow_revision)-Number(a.workflow_revision)||String(b.occurred_at).localeCompare(String(a.occurred_at)))[0]||null;
  const itemText=items=>items.map(item=>item.text).join('\n');
@@ -36,5 +37,5 @@
   if(body.endsWith('\n'+tail))return {manual:body.slice(0,-tail.length-1),items};
   return {manual:body,items:[]};
  }
- return Object.freeze({date,moveDay,dutyDay,dutyShift,entryDay,carry,inShift,onDay,overdue,active,unread,awaiting,prioritize,lastCompletion,composeNote,readNote});
+ return Object.freeze({date,moveDay,dutyDay,dutyShift,entryDay,carry,inShift,onDay,overdue,active,needsConfirmation,unread,awaiting,prioritize,lastCompletion,composeNote,readNote});
 });
