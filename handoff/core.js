@@ -15,7 +15,8 @@
   const at=new Date(e.created_at);
   return Number.isFinite(+at)&&date(at)===e.service_date?dutyDay(at):e.service_date;
  };
- const carry=e=>!e.archived&&!e.resolved&&(e.carry_over||!!e.due_date);
+ const hasFollowUp=e=>e.carry_over===true||!!e.due_date;
+ const carry=e=>!e.archived&&!e.resolved&&hasFollowUp(e);
  const inShift=(e,shift)=>shift==='all'||e.shift===shift||carry(e);
  const onDay=(e,day)=>!e.archived&&(entryDay(e)===day||(entryDay(e)<day&&carry(e)));
  const overdue=(e,now=new Date())=>!e.archived&&!e.resolved&&!!e.due_date&&now.getTime()>new Date(e.due_date+'T'+(e.due_time?String(e.due_time).slice(0,8):'23:59:59')+'+09:00').getTime();
@@ -37,5 +38,5 @@
   if(body.endsWith('\n'+tail))return {manual:body.slice(0,-tail.length-1),items};
   return {manual:body,items:[]};
  }
- return Object.freeze({date,moveDay,dutyDay,dutyShift,entryDay,carry,inShift,onDay,overdue,active,needsConfirmation,unread,awaiting,prioritize,lastCompletion,composeNote,readNote});
+ return Object.freeze({date,moveDay,dutyDay,dutyShift,entryDay,hasFollowUp,carry,inShift,onDay,overdue,active,needsConfirmation,unread,awaiting,prioritize,lastCompletion,composeNote,readNote});
 });

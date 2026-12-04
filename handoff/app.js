@@ -415,9 +415,9 @@ function eventHtml(e){
  const list=activityRows.filter(a=>a.entry_id===e.id).sort((a,b)=>Number(!!b.occurred_at)-Number(!!a.occurred_at)||String(b.occurred_at).localeCompare(String(a.occurred_at))||String(b.id).localeCompare(String(a.id)));
  const confirmations=list.filter(a=>['confirmed','confirmation_cancelled'].includes(a.action)),operations=list.filter(a=>!['confirmed','confirmation_cancelled'].includes(a.action));
  const completion=Rules.lastCompletion(e.id,activityRows);
- const status=e.resolved?(completion?`対応完了：${esc(actorLabel(completion))} · ${esc(timestamp(completion.occurred_at))}${completion.note?' · '+esc(completion.note):''}`:'対応完了（旧データ：対応者・対応日時は記録されていません）'):'未完了';
+ const status=e.resolved?(completion?`対応完了：${esc(actorLabel(completion))} · ${esc(timestamp(completion.occurred_at))}${completion.note?' · '+esc(completion.note):''}`:'対応完了（旧データ：対応者・対応日時は記録されていません）'):Rules.carry(e)?'未完了':'';
  const confirmationHistory=e.is_important||confirmations.length?`<section class="confirmation-history"><h4>確認履歴（${confirmations.length}件）</h4>${activityList(confirmations)}</section>`:'';
- return `<p class="completion-summary">${status}</p>${confirmationHistory}<section class="activity-history"><h4>操作履歴（${operations.length}件）</h4>${activityList(operations)}${!list.length?'<p class="small">過去の対応者・対応日時は推測して補っていません。</p>':''}</section>`;
+ return `${status?`<p class="completion-summary">${status}</p>`:''}${confirmationHistory}<section class="activity-history"><h4>操作履歴（${operations.length}件）</h4>${activityList(operations)}${!list.length?'<p class="small">過去の対応者・対応日時は推測して補っていません。</p>':''}</section>`;
 }
 function categorizedBody(body,items){
  const note=Rules.readNote(body,items);
@@ -436,25 +436,30 @@ function supplementHtml(e){
 const canCorrect=e=>e.created_by===session.user.id||membership.role==='admin';
 const canDelete=e=>e.created_by===session.user.id||canManage();
 function dutyActions(e,mine,busy){
- if(e.archived)return '';
+ const needsConfirmation=Rules.needsConfirmation(e),hasResponse=!e.archived&&Rules.hasFollowUp(e);
+ if(!needsConfirmation&&!hasResponse)return '';
  const confirmStatus=mine?'✓ 確認済み':e.created_by===session.user.id?'自分の投稿':'未確認';
  const workStatus=e.resolved?'✓ 対応済み':'未対応';
  const disabled=busy?'disabled':'';
  return `<div class="duty-entry-actions no-print" aria-label="主な操作">
-   ${Rules.needsConfirmation(e)?`<button type="button" class="duty-action ${mine?'done':''}" data-list-action="confirm" onclick="toggleConfirm('${e.id}',${mine})" ${disabled}>
+   ${needsConfirmation?`<button type="button" class="duty-action ${mine?'done':''}" data-list-action="confirm" onclick="toggleConfirm('${e.id}',${mine})" ${disabled}>
     <strong>${confirmStatus}</strong><span>${mine?'取り消す':'確認する'}</span>
    </button>`:''}
-   <button type="button" class="duty-action ${e.resolved?'done':''}" data-list-action="complete" onclick="openAction('${e.id}','${e.resolved?'reopened':'completed'}')" ${disabled}>
+   ${hasResponse?`<button type="button" class="duty-action ${e.resolved?'done':''}" data-list-action="complete" onclick="openAction('${e.id}','${e.resolved?'reopened':'completed'}')" ${disabled}>
     <strong>${workStatus}</strong><span>${e.resolved?'再開する':'対応する'}</span>
-   </button>
+   </button>`:''}
  </div>`;
 }
 function entryCard(e,compact=false){
  const client=allClients.find(c=>c.id===e.client_id),own=receiptFor(e.id),mine=Rules.active(own),busy=busyEntries.has(e.id),needsConfirmation=Rules.needsConfirmation(e);
- const primary=e.archived?'':`<div class="note-actions primary-actions no-print" aria-label="主な操作">${needsConfirmation?`<button class="mini ${mine?'done':''}" data-primary-action="confirm" ${mine?'disabled aria-label="確認済み"':`onclick="toggleConfirm('${e.id}',false)" ${busy?'disabled':''}`}>${mine?'✓ 確認済み':'確認しました'}</button>`:''}<button class="mini ${e.resolved?'done':'primary'}" data-primary-action="complete" ${e.resolved?'disabled aria-label="対応済み"':`onclick="openAction('${e.id}','completed')" ${busy?'disabled':''}`}>${e.resolved?'✓ 対応済み':'対応しました'}</button></div>`;
+ const hasResponse=!e.archived&&Rules.hasFollowUp(e);
+ const primary=needsConfirmation||hasResponse?`<div class="note-actions primary-actions no-print" aria-label="主な操作">
+  ${needsConfirmation?`<button class="mini ${mine?'done':''}" data-primary-action="confirm" ${mine?'disabled aria-label="確認済み"':`onclick="toggleConfirm('${e.id}',false)" ${busy?'disabled':''}`}>${mine?'✓ 確認済み':'確認しました'}</button>`:''}
+  ${hasResponse?`<button class="mini ${e.resolved?'done':'primary'}" data-primary-action="complete" ${e.resolved?'disabled aria-label="対応済み"':`onclick="openAction('${e.id}','completed')" ${busy?'disabled':''}`}>${e.resolved?'✓ 対応済み':'対応しました'}</button>`:''}
+ </div>`:'';
  const contentActions=e.archived?'':`<button class="mini" onclick="openContent('${e.id}','supplemented')" ${busy?'disabled':''}>補足を追加</button>${canCorrect(e)?`<button class="mini" onclick="openContent('${e.id}','corrected')" ${busy?'disabled':''}>本文を訂正</button>`:''}`;
  const corrected=activityRows.some(a=>a.entry_id===e.id&&a.action==='corrected');
- const secondary=e.archived?(canDelete(e)?`<button class="mini" onclick="transition('${e.id}','restored')" ${busy?'disabled':''}>復元する</button>`:''):`${!compact&&needsConfirmation&&mine?`<button class="mini" onclick="toggleConfirm('${e.id}',true)" ${busy?'disabled':''}>確認を取り消す</button>`:''}${!compact&&e.resolved?`<button class="mini" onclick="openAction('${e.id}','reopened')" ${busy?'disabled':''}>対応を再開する</button>`:''}${!e.resolved&&!Rules.carry(e)?`<button class="mini" onclick="transition('${e.id}','carry')" ${busy?'disabled':''}>次の勤務にも残す</button>`:''}${canDelete(e)?`<button class="mini archive-button" onclick="deleteEntry('${e.id}')" ${busy?'disabled':''}>一覧から削除する</button>`:''}`;
+ const secondary=e.archived?(canDelete(e)?`<button class="mini" onclick="transition('${e.id}','restored')" ${busy?'disabled':''}>復元する</button>`:''):`${!compact&&needsConfirmation&&mine?`<button class="mini" onclick="toggleConfirm('${e.id}',true)" ${busy?'disabled':''}>確認を取り消す</button>`:''}${!compact&&hasResponse&&e.resolved?`<button class="mini" onclick="openAction('${e.id}','reopened')" ${busy?'disabled':''}>対応を再開する</button>`:''}${!e.resolved&&!Rules.carry(e)?`<button class="mini" onclick="transition('${e.id}','carry')" ${busy?'disabled':''}>次の勤務にも残す</button>`:''}${canDelete(e)?`<button class="mini archive-button" onclick="deleteEntry('${e.id}')" ${busy?'disabled':''}>一覧から削除する</button>`:''}`;
  const badges=`<div class="client-meta">${e.is_important?'<span class="badge red">重要</span>':''}${Rules.carry(e)?'<span class="badge amber">継続中</span>':''}${e.archived?'<span class="badge">削除済み</span>':''}${dueBadge(e)}${corrected?'<span class="badge">訂正あり</span>':''}</div>`;
  const body=`<div class="note-body">${categorizedBody(e.body,e.categorized_items)}</div>${supplementHtml(e)}`;
  const attribution=`${esc(staffName(e.created_by))} · ${esc(timestamp(e.created_at))}${e.source_label?' · 出典 '+esc(e.source_label):''}`;
@@ -465,7 +470,11 @@ function entryCard(e,compact=false){
   <div class="duty-entry-text">${badges}${body}<p class="duty-attribution">${attribution}</p></div>
   ${dutyActions(e,mine,busy)}${details}
  </article>`;
- return `<article class="note handoff-note ${tone}" data-entry-id="${esc(e.id)}"><div class="note-head"><strong>${e.scope==='general'?'全体申し送り':esc(client?clientLabel(client):'退去済み・名称不明の利用者')}</strong><span>${e.shift==='night'?'夜勤':'日勤'} · ${esc(Rules.entryDay(e))}</span></div>${badges}<div class="entry-statuses" aria-label="申し送りの状態">${needsConfirmation?`<span class="state-chip ${mine?'complete':'pending'}">${mine?'✓ 自分は確認済み':e.created_by===session.user.id?'自分の投稿':'自分は未確認'}</span>`:''}<span class="state-chip ${e.resolved?'complete':'pending'}">${e.resolved?'✓ 対応済み':'未対応'}</span></div>${body}<p class="small">投稿：${attribution}</p>${primary}${contentActions?`<div class="note-actions content-actions no-print">${contentActions}</div>`:''}${details}</article>`;
+ const statuses=needsConfirmation||hasResponse?`<div class="entry-statuses" aria-label="申し送りの状態">
+  ${needsConfirmation?`<span class="state-chip ${mine?'complete':'pending'}">${mine?'✓ 自分は確認済み':e.created_by===session.user.id?'自分の投稿':'自分は未確認'}</span>`:''}
+  ${hasResponse?`<span class="state-chip ${e.resolved?'complete':'pending'}">${e.resolved?'✓ 対応済み':'未対応'}</span>`:''}
+ </div>`:'';
+ return `<article class="note handoff-note ${tone}" data-entry-id="${esc(e.id)}"><div class="note-head"><strong>${e.scope==='general'?'全体申し送り':esc(client?clientLabel(client):'退去済み・名称不明の利用者')}</strong><span>${e.shift==='night'?'夜勤':'日勤'} · ${esc(Rules.entryDay(e))}</span></div>${badges}${statuses}${body}<p class="small">投稿：${attribution}</p>${primary}${contentActions?`<div class="note-actions content-actions no-print">${contentActions}</div>`:''}${details}</article>`;
 }
 function roomFlags(list){
  const counts={unread:list.filter(isUnread).length,important:list.filter(e=>e.is_important).length,carry:list.filter(Rules.carry).length,overdue:list.filter(e=>Rules.overdue(e)).length};
@@ -690,7 +699,7 @@ async function toggleConfirm(id,isOn){
  finally{busyEntries.delete(id);render();}
 }
 function openAction(id,action){
- const e=lookupEntry(id);if(!loaded||!e||busyEntries.has(id))return;
+ const e=lookupEntry(id);if(!loaded||!e||e.archived||!Rules.hasFollowUp(e)||busyEntries.has(id))return;
  actionDraft={id,action,revision:e.workflow_revision,requestId:crypto.randomUUID(),org:organization.id};
  $('actionNote').readOnly=false;
  $('actionTitle').textContent=action==='completed'?'対応完了にする':'対応を再開する';$('actionDescription').textContent=e.body;$('actionNote').value='';$('actionStatus').textContent='';$('actionSave').disabled=false;

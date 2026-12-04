@@ -10,6 +10,9 @@ eq(R.onDay({...e,due_date:'2026-11-17'},'2026-11-16'),true,'old due date with ca
 eq(R.onDay({...e,carry_over:true,resolved:true},'2026-11-16'),false);eq(R.onDay({...e,carry_over:true,archived:true},'2026-11-15'),false);
 eq(R.onDay({...e,service_date:'2026-11-17',carry_over:true},'2026-11-16'),false,'future entry does not appear early');
 eq(R.carry({...e,carry_over:true,is_important:true}),true,'both controls coexist');
+eq(R.hasFollowUp(e),false);
+eq(R.hasFollowUp({...e,carry_over:true,resolved:true}),true,'a completed follow-up still has a response status');
+eq(R.hasFollowUp({...e,due_date:'2026-11-17'}),true,'existing deadline-only posts still require a response');
 const due={...e,due_date:'2026-11-15',due_time:'09:00:00'};
 eq(R.overdue(due,new Date('2026-11-15T00:00:01Z')),true);eq(R.overdue(due,new Date('2026-11-15T00:00:00Z')),false);
 eq(R.overdue({...due,resolved:true},new Date('2026-11-16T00:00:00Z')),false);

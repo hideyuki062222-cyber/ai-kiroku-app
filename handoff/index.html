@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#16345b">
 <title>申し送り | NEXIA</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261202-categorized-notes">
+<link rel="stylesheet" href="../common-theme.css?v=20261028-1"><link rel="stylesheet" href="./app.css?v=20261204-follow-up">
 </head>
 <body>
 <div id="auth" class="auth hidden">
@@ -214,7 +214,7 @@
   <div class="field"><label for="entryBody">自由記入</label><textarea id="entryBody" maxlength="500" placeholder="次の勤務者に伝える内容を入力" oninput="bodyCount()"></textarea><div id="bodyCounter" class="counter">0/500</div></div>
   <label class="checkrow important"><input id="important" type="checkbox">重要な申し送り</label><p class="small">読んだ職員に確認を求めるときに付けます。これだけでは翌日へ残りません。</p>
   <label class="checkrow carry"><input id="carry" type="checkbox">📌 次の勤務にも残す</label>
-  <div class="carry-help">未完了の間、次の日・次の勤務にも表示します。「対応完了」で終了。対応日を設定すると自動で残ります。</div>
+  <div class="carry-help">対応が済むまで次の日・次の勤務に表示されます。対応日を設定すると自動で残ります。</div>
   <div class="row"><button class="btn" onclick="closeEntry()">キャンセル</button><button id="saveBtn" class="btn primary" onclick="saveEntry()">保存する</button></div>
   <div id="entryStatus" class="status" role="status"></div>
  </div>
@@ -252,5 +252,5 @@
     <p id="contentStatus" role="status"></p>
   </form>
 </dialog>
-<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261204-important"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261204-important"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
+<script src="../facility-permissions.js?v=20261119-scoped-1"></script><script src="./core.js?v=20261204-follow-up"></script><script src="../client-display.js?v=20261201-1"></script><script src="./rooms.js?v=20261201-client-display"></script><script src="./app.js?v=20261204-follow-up"></script><script src="../common-nav.js?v=20261028-ui&nexia=20261112-name-1"></script>
 </body></html>
