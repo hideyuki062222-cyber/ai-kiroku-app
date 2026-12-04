@@ -141,6 +141,7 @@ async function scenario(browser,viewport,name){
      }
      const data={entry:{...e},event_id:a.id};cache.set(p.p_request_id,data);return respond(data);
     }
+    if(['archived','restored'].includes(p.p_action)&&e.created_by!==uid&&uid!==ADMIN)return respond({message:'author_or_admin_required'},403);
     if(p.p_action==='completed')e.resolved=true;if(p.p_action==='reopened')e.resolved=false;if(p.p_action==='carry')e.carry_over=true;if(p.p_action==='archived')e.archived=true;if(p.p_action==='restored')e.archived=false;e.workflow_revision++;
     const a=event(e,p.p_action,uid,p.p_request_id,p.p_note,e.workflow_revision),data={entry:{...e},event_id:a.id};cache.set(p.p_request_id,data);
     if(loseTransitionResponse){loseTransitionResponse=false;return respond({message:'Synthetic lost transition response'},503);}return respond(data);
@@ -175,6 +176,16 @@ async function scenario(browser,viewport,name){
    await one.setViewportSize(viewport);
   }
   await screenshot(one,'duty-list');
+  assert.equal(await card(N).locator('[data-list-action=confirm]').count(),0);
+  assert(await card(N).locator('[data-list-action=complete]').isEnabled());
+  assert(await card(I).locator('[data-list-action=confirm]').isEnabled());
+  const beforeRegularConfirmation=requests.length;
+  await one.evaluate(id=>toggleConfirm(id,false),N);
+  assert.equal(requests.length,beforeRegularConfirmation);
+  await one.locator('#metricUnread').click();
+  assert.equal(await card(N).count(),0);
+  assert(await card(I).isVisible());
+  await one.locator('#fAll').click();
   assert(!(await one.locator('#fAll').isVisible()));
   await one.locator('#metricImportant').click();
   assert.equal(await card(N).count(),0);
@@ -227,7 +238,12 @@ async function scenario(browser,viewport,name){
   console.log(name+': per-resident categories, old entries and combined filters passed');
   await one.locator('#metricImportant').click();assert.deepEqual(await one.locator('#clientList>.room-group .room-number').allTextContents(),['101','201']);await one.locator('#fAll').click();assert.equal(await rows.count(),11);await openRoom(one);
   await one.locator('[data-room-key="room:202"]>summary').click();await one.locator('[data-room-key="room:202"] .room-add button').click();assert.equal(await one.locator('#entryClient').inputValue(),uuid(201),'room add retains exact resident ID');await one.evaluate(()=>hide('entryOverlay'));await one.locator('[data-room-key="room:202"]>summary').click();
-  assert.deepEqual(await card(N).locator('.primary-actions button').allTextContents(),['確認しました','対応しました']);assert.equal(await card(N).getByRole('button',{name:'次の勤務にも残す',exact:true}).count(),0);assert.equal(await card(N).getByRole('button',{name:'保管する',exact:true}).count(),0);assert.equal(await card(N).locator('.entry-details').evaluate(e=>e.open),false);const mainSize=await card(N).locator('[data-primary-action=confirm]').evaluate(e=>({height:e.getBoundingClientRect().height,font:parseFloat(getComputedStyle(e).fontSize)}));assert(mainSize.height>=52&&mainSize.font>=16,'large readable primary buttons');
+  assert.deepEqual(await card(N).locator('.primary-actions button').allTextContents(),['対応しました']);
+  assert.equal(await card(N).getByText('自分は未確認',{exact:true}).count(),0);
+  assert.equal(await card(N).getByRole('button',{name:'次の勤務にも残す',exact:true}).count(),0);
+  assert.equal(await card(N).locator('.entry-details').evaluate(e=>e.open),false);
+  const mainSize=await card(I).locator('[data-primary-action=confirm]').evaluate(e=>({height:e.getBoundingClientRect().height,font:parseFloat(getComputedStyle(e).fontSize)}));
+  assert(mainSize.height>=52&&mainSize.font>=16,'large readable primary buttons');
   const requestCount=requests.length;await card(N).locator('.entry-details>summary').focus();await card(N).locator('.entry-details>summary').press('Enter');await card(N).getByRole('button',{name:'次の勤務にも残す',exact:true}).waitFor();assert.equal(requests.length,requestCount,'opening details does not save or fetch data');await card(N).locator('.entry-details>summary').click();
   await one.evaluate(()=>document.activeElement?.blur());await card(N).scrollIntoViewIfNeeded();await screenshot(one,'after-card');await one.evaluate(()=>window.scrollTo(0,0));
   await screenshot(one,'after-list');assert(!(await one.locator('#viewManageBtn').isVisible()));
@@ -236,7 +252,10 @@ async function scenario(browser,viewport,name){
   await one.evaluate(cid=>openEntry(cid),CA);const afterHeight=await one.locator('#entryOverlay .sheet').evaluate(e=>e.scrollHeight);assert(afterHeight>=beforeHeight);assert((await one.locator('#entryDutyPeriod').innerText()).includes('9:30'));
   assert.equal(await one.locator('#entryOverlay .quick-section[open]').count(),0);await screenshot(one,'after-input');await one.evaluate(()=>hide('entryOverlay'));
   await one.locator('#shiftNight').click();assert(await card(C).isVisible());assert(await card(D).isVisible());assert.equal(await card(I).count(),0);await one.locator('#shiftAll').click();
-  // Lost response + retry must preserve one confirmation history record.
+  // An important entry tracks each confirmation, even if the response is lost and retried.
+  tables.handoff_entries.find(e=>e.id===N).is_important=true;
+  await one.locator('#reloadEntries').click();
+  await one.waitForFunction(()=>loaded===true);
   loseConfirmResponse=true;await card(N).getByRole('button',{name:'確認しました',exact:true}).click();await one.waitForFunction(id=>!busyEntries.has(id),N);assert.equal(tables.handoff_activity.filter(a=>a.entry_id===N&&a.action==='confirmed').length,1);
   await card(N).getByRole('button',{name:'確認しました',exact:true}).click();await one.waitForFunction(id=>document.querySelector('[data-entry-id=\"'+id+'\"] [data-primary-action=confirm]')?.disabled,N);assert.equal(await card(N).getByRole('button',{name:'確認を取り消す',exact:true}).count(),0);await one.waitForFunction(id=>{const b=document.querySelector('[data-entry-id="'+id+'"] [data-primary-action=confirm]');return b&&getComputedStyle(b).opacity==='1'},N);assert.equal(tables.handoff_activity.filter(a=>a.entry_id===N&&a.action==='confirmed').length,1);
   const afterConfirmRequests=requests.filter(r=>r.method==='POST').length;await card(N).locator('[data-primary-action=confirm]').evaluate(e=>e.click());assert.equal(requests.filter(r=>r.method==='POST').length,afterConfirmRequests,'confirmed primary button cannot undo or write again');
@@ -291,13 +310,20 @@ async function scenario(browser,viewport,name){
   const admin=await create(ADMIN);await admin.locator('#viewManageBtn').click();await admin.waitForFunction(()=>loaded===true);const managed=id=>admin.locator('[data-entry-id="'+id+'"]');
   await managed(N).locator('.entry-details>summary').click();assert((await managed(N).locator('[data-reader="'+ONE+'"]').innerText()).includes('未確認'));assert((await managed(N).locator('[data-reader="'+TWO+'"]').innerText()).includes('確認済み'));assert(await managed(N).locator('.confirmation-history').isVisible());assert(await managed(N).locator('.activity-history').isVisible());
   await admin.locator('#reviewStaff').selectOption(TWO);await admin.locator('#reviewClient').selectOption(CA);assert(await managed(N).isVisible());await admin.locator('#metricUnread').click();assert(await managed(N).isVisible());await admin.locator('#fAll').click();await screenshot(admin,'admin-review');
-  await admin.locator('#reviewStaff').selectOption('');if(!await managed(N).locator('.entry-details').evaluate(e=>e.open))await managed(N).locator('.entry-details>summary').click();await managed(N).getByRole('button',{name:'保管する',exact:true}).click();await admin.waitForFunction(id=>!entries.some(e=>e.id===id),N);assert(tables.handoff_entries.find(e=>e.id===N).archived);assert(tables.handoff_activity.some(a=>a.entry_id===N&&a.action==='confirmed'));
-  await admin.locator('#includeArchived').check();await admin.waitForFunction(()=>loaded===true);await managed(N).getByRole('button',{name:'保管から戻す',exact:true}).click();await admin.waitForFunction(id=>entries.find(e=>e.id===id)?.archived===false,N);
+  await admin.locator('#reviewStaff').selectOption('');if(!await managed(N).locator('.entry-details').evaluate(e=>e.open))await managed(N).locator('.entry-details>summary').click();await managed(N).getByRole('button',{name:'一覧から削除する',exact:true}).click();await admin.waitForFunction(id=>!entries.some(e=>e.id===id),N);assert(tables.handoff_entries.find(e=>e.id===N).archived);assert(tables.handoff_activity.some(a=>a.entry_id===N&&a.action==='confirmed'));
+  await admin.locator('#includeArchived').check();await admin.waitForFunction(()=>loaded===true);
+  assert(await managed(N).getByText('削除済み',{exact:true}).isVisible());
+  assert.equal(await managed(N).locator('[data-primary-action=confirm]').count(),0);
+  await admin.evaluate(()=>{window.__printed='';window.open=()=>({document:{write:s=>window.__printed=s,close:()=>{}},focus:()=>{},print:()=>{}});printPdf();});
+  assert(!(await admin.evaluate(()=>window.__printed)).includes('通常の申し送り'));
+  await managed(N).getByRole('button',{name:'復元する',exact:true}).click();
+  await admin.waitForFunction(id=>entries.find(e=>e.id===id)?.archived===false,N);
   // Staff can supplement another author's entry; a correction remains attributable.
   await one.locator('#listLayoutBtn').click();
   await one.locator('#reloadEntries').click();await one.waitForFunction(()=>loaded===true);
   if(!await card(N).locator('.entry-details').evaluate(e=>e.open))await card(N).locator('.entry-details>summary').click();
   assert.equal(await card(N).getByRole('button',{name:'本文を訂正'}).count(),0);
+  assert.equal(await card(N).getByRole('button',{name:'一覧から削除する'}).count(),0);
   await card(N).getByRole('button',{name:'補足を追加'}).click();
   const changed=tables.handoff_entries.find(e=>e.id===N);
   changed.workflow_revision++;
@@ -340,6 +366,7 @@ async function scenario(browser,viewport,name){
   assert(await one.locator('#entryNight').evaluate(el=>el.classList.contains('active')));
   assert.equal(await one.evaluate(()=>entryDraftDay),today);
   await one.locator('#entryBody').fill('午前2時に保存した新しい申し送り');
+  await one.locator('#important').check();
   await one.locator('#saveBtn').click();
   await one.locator('.duty-night').getByText('午前2時に保存した新しい申し送り').waitFor();
   const overnight=tables.handoff_entries.find(e=>e.body==='午前2時に保存した新しい申し送り');
@@ -351,7 +378,7 @@ async function scenario(browser,viewport,name){
   assert.equal(await row.locator('.entry-details').evaluate(e=>e.open),false);
   assert.equal(await check.locator('strong').textContent(),'自分の投稿');
   await check.click();await check.getByText('✓ 確認済み',{exact:true}).waitFor();
-  assert.equal(await neighbor.locator('[data-list-action="confirm"] strong').textContent(),'未確認');
+  assert.equal(await neighbor.locator('[data-list-action="confirm"]').count(),0);
   await check.click();await check.getByText('自分の投稿',{exact:true}).waitFor();
   await work.click();await one.locator('#actionNote').fill('夜勤で対応を確認しました');await one.locator('#actionSave').click();
   await work.getByText('✓ 対応済み',{exact:true}).waitFor();
@@ -399,8 +426,18 @@ async function scenario(browser,viewport,name){
   await one.locator('#historyCategory').selectOption({label:'外出・帰宅'});
   assert(await one.locator('#clientTimeline').getByText('外出から戻られた').isVisible());
   assert(await one.locator('#clientTimeline .note-category > strong').getByText('外出・帰宅',{exact:true}).isVisible());
-  assert.deepEqual(tables.handoff_entries.find(e=>e.body==='外出から戻られた').categories,[addedCategory.category_key]);
+  const owned=tables.handoff_entries.find(e=>e.body==='外出から戻られた');
+  assert.deepEqual(owned.categories,[addedCategory.category_key]);
   console.log(name+': category creation, rename, templates, and stable history passed');
+  await card(owned.id).locator('.entry-details>summary').click();
+  await card(owned.id).getByRole('button',{name:'一覧から削除する',exact:true}).click();
+  await card(owned.id).waitFor({state:'hidden'});
+  assert(owned.archived);
+  assert(tables.handoff_activity.some(a=>a.entry_id===owned.id&&a.action==='archived'&&a.actor_user_id===ONE));
+  await one.reload();
+  await one.waitForFunction(()=>loaded===true&&window.__nexiaStaffNameReady===true);
+  assert.equal(await card(owned.id).count(),0);
+  console.log(name+': author deletion survives reload and other staff cannot delete');
   // Facility switch retains authentication but never displays A data under B.
   await one.clock.setFixedTime(new Date(today+'T20:00:00+09:00'));
   await one.locator('#orgSwitch').selectOption(B);await one.waitForFunction(()=>typeof loaded!=='undefined'&&loaded===true&&organization.id==='00000000-0000-4000-8000-000000000002');assert.equal(await one.locator('[data-entry-id="'+N+'"]').count(),0);await openRoom(one,'201');assert(await one.locator('[data-entry-id="'+OTHER+'"]').isVisible());
