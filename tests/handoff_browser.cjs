@@ -170,11 +170,23 @@ async function scenario(browser,viewport,name){
   assert.equal(await resident.locator('.duty-entry').count(),3);
   assert.equal(await resident.locator('.entry-details[open]').count(),0);
   assert(await one.locator('.duty-night').getByText('夜勤のみの申し送り').isVisible());
+  const checkCompactNote=async()=>{
+   const text=await card(N).locator('.duty-entry-text').boundingBox();
+   const details=await card(N).locator('.entry-details>summary').boundingBox();
+   assert(details.x>=text.x+text.width&&details.y<text.y+text.height,'Details shares the row with a regular note');
+   assert(details.height>=44&&details.width>=44,'Details retains a usable tap area');
+  };
+  await checkCompactNote();
   if(name==='mobile'){
    await one.setViewportSize({width:320,height:900});
    assert((await one.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=1,'report list fits a 320px mobile viewport');
+   await checkCompactNote();
    await one.setViewportSize(viewport);
   }
+  const summary=card(N).locator('.entry-details>summary');
+  await summary.press('Enter');
+  assert(await card(N).getByRole('button',{name:'補足を追加'}).isVisible());
+  await summary.press('Enter');
   await screenshot(one,'duty-list');
   assert.equal(await card(N).locator('[data-list-action=confirm]').count(),0);
   assert.equal(await card(G).locator('[data-list-action=confirm]').count(),0);

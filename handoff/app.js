@@ -467,10 +467,13 @@ function entryCard(e,compact=false){
  const detailsActions=compact?contentActions+secondary:secondary;
  const details=`<details class="entry-details" data-entry-details="${esc(e.id)}" ${expandedEntries.has(e.id)?'open':''}><summary>${compact?'詳細':'詳細を見る'}</summary><div class="entry-details-content">${detailsActions?`<div class="note-actions secondary-actions no-print">${detailsActions}</div>`:''}${receiptHtml(e)}${eventHtml(e)}</div></details>`;
  const tone=`${e.is_important?'important-note ':''}${isUnread(e)?'unread-note ':''}${Rules.carry(e)?'carry ':''}${e.shift==='night'?'night':''}`;
- if(compact)return `<article class="duty-entry ${tone}" data-entry-id="${esc(e.id)}">
-  <div class="duty-entry-text">${badges}${body}<p class="duty-attribution">${attribution}</p></div>
-  ${dutyActions(e,mine,busy)}${details}
- </article>`;
+ if(compact){
+  const actions=dutyActions(e,mine,busy);
+  return `<article class="duty-entry ${actions?'has-actions ':''}${tone}" data-entry-id="${esc(e.id)}">
+   <div class="duty-entry-text">${badges}${body}<p class="duty-attribution">${attribution}</p></div>
+   ${actions}${details}
+  </article>`;
+ }
  const statuses=needsConfirmation||hasResponse?`<div class="entry-statuses" aria-label="申し送りの状態">
   ${needsConfirmation?`<span class="state-chip ${mine?'complete':'pending'}">${mine?'✓ 自分は確認済み':e.created_by===session.user.id?'自分の投稿':'自分は未確認'}</span>`:''}
   ${hasResponse?`<span class="state-chip ${e.resolved?'complete':'pending'}">${e.resolved?'✓ 対応済み':'未対応'}</span>`:''}
