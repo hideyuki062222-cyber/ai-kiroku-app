@@ -8,6 +8,7 @@ const CA='30000000-0000-4000-8000-000000000001',CB='30000000-0000-4000-8000-0000
 const AS='50000000-0000-4000-8000-000000000001';
 const R='20000000-0000-4000-8000-000000000002', recoveryEmail='recovery-staff@example.invalid';
 const recoveryCode='01AB-23CD-45EF-67GH-89JK';
+const longCashbookItem='品名を確認'.repeat(23);
 const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const now=new Date().toISOString();
 function database(){
@@ -21,7 +22,8 @@ function database(){
   care_records:[],handoff_entries:[],handoff_quick_inputs:[],handoff_confirmations:[],attendance_months:[],
   cashbook_accounts:[{organization_id:A,client_id:CA,opening_balance:1000}],
   cashbook_entries:[{id:'entry-a',organization_id:A,client_id:CA,tx_date:date,kind:'expense',amount:100,item:'確認用消耗品',store:'確認用店舗',memo:'テストデータ',created_by:U,created_by_name:'確認用管理者',created_at:now,updated_by:U}],
-  cashbook_choices:[],meal_entries:[],meal_prices:[],meal_extra_prices:[],meal_entry_extras:[],meal_bill_versions:[],client_record_profiles:[],meal_profiles:[]
+  cashbook_choices:[{kind:'store',label:'確認用店舗'},...['食パン','ふりかけ',longCashbookItem].map(label=>({kind:'item',label}))].map(choice=>({...choice,organization_id:A})),
+  meal_entries:[],meal_prices:[],meal_extra_prices:[],meal_entry_extras:[],meal_bill_versions:[],client_record_profiles:[],meal_profiles:[]
  };
  for(const [org,id] of [[A,'40000000-0000-4000-8000-000000000003'],[B,'40000000-0000-4000-8000-000000000004']])tables.organization_staff.push({id,organization_id:org,staff_name:'確認用代理入力職員',linked_user_id:null,is_active:true,office_label:'確認用施設',employment_type:'非常勤',sort_order:2,created_at:now});
  for(const c of tables.clients)tables.meal_profiles.push({organization_id:c.organization_id,client_id:c.id,start_date:date.slice(0,7)+'-01',end_date:null,morning:true,lunch:true,evening:true,weekdays:[0,1,2,3,4,5,6],rice_morning:150,rice_lunch:150,rice_evening:150,food_form:'常食',revision:1,note:''});
@@ -47,6 +49,7 @@ async function scenario(browser,viewport,name){
  const internalCode='resident-999-0123456789abcdef';
  if(!process.env.NEXIA_BASELINE)tables.clients[0].code=internalCode;
  const recoveryRequests=[];
+ let failCashbookSave=true;
  if(!process.env.NEXIA_BASELINE)tables.organization_members.push({organization_id:A,user_id:R,role:'staff',staff_name:'再設定テスト職員',created_at:now});
  let allowNameWrite=false,failNameSave=false,nameWriteAttempts=0,nameWrites=0,failDirectory=false,invalidDirectory=false,failAdminRename=false,renameWrites=0;
  const canonicalUpdate=(org,uid,name)=>{
@@ -102,6 +105,32 @@ async function scenario(browser,viewport,name){
     return route.fulfill({status:200,headers,body:JSON.stringify({changed:true})});
    }
    if(url.pathname.includes('/rpc/list_organization_staff'))return route.fulfill({status:200,headers,body:JSON.stringify(tables.organization_members.filter(m=>m.organization_id===JSON.parse(req.postData()).p_org).map(m=>({...m,email:m.user_id===R?recoveryEmail:user.email})))});
+   if(url.pathname==='/rest/v1/cashbook_entries'&&req.method()==='POST'){
+    const purchase=JSON.parse(req.postData());
+    assert.equal(purchase.organization_id,A);
+    assert.equal(purchase.client_id,CA);
+    assert.equal(purchase.kind,'expense');
+    assert.equal(purchase.amount,350);
+    if(failCashbookSave){
+     failCashbookSave=false;
+     return route.fulfill({status:503,headers,body:JSON.stringify({message:'Synthetic cashbook save failure'})});
+    }
+    tables.cashbook_entries.push({...purchase,id:'entry-items',created_at:now});
+    return route.fulfill({status:201,headers});
+   }
+   if(url.pathname==='/rest/v1/cashbook_entries'&&req.method()==='PATCH'){
+    const row=tables.cashbook_entries.find(entry=>url.searchParams.get('id')==='eq.'+entry.id&&url.searchParams.get('organization_id')==='eq.'+entry.organization_id);
+    assert.equal(row?.id,'entry-items');
+    Object.assign(row,JSON.parse(req.postData()));
+    return route.fulfill({status:204,headers});
+   }
+   if(url.pathname==='/rest/v1/cashbook_choices'&&req.method()==='POST'){
+    const choice=JSON.parse(req.postData());
+    assert.equal(choice.organization_id,A);
+    assert.equal(choice.label,'ヨーグルト','a combination is never added to the item master');
+    tables.cashbook_choices.push(choice);
+    return route.fulfill({status:201,headers});
+   }
    if(url.pathname==='/rest/v1/attendance_shift_patterns'&&req.method()==='POST'){
     const entry=JSON.parse(req.postData());
     assert.deepEqual(entry,{organization_id:A,name:'短時間勤務',start_minute:520,end_minute:805,break_minutes:30});
@@ -179,6 +208,69 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
    await page.waitForFunction(()=>document.getElementById('clientSelect')?.value==='');
    await page.locator('#clientSelect').selectOption(CA);
    await page.waitForFunction(()=>document.getElementById('currentBalance').textContent.includes('900'));
+   const picker=page.locator('#pickerOverlay');
+   const apply=page.locator('#applyCashbookItems');
+   await page.locator('#storePickerBtn').click();
+   assert(await apply.isHidden(),'store continues to use one selection');
+   await picker.getByRole('button',{name:'確認用店舗',exact:true}).click();
+
+   await page.locator('#itemPickerBtn').click();
+   await picker.getByRole('checkbox',{name:'食パン',exact:true}).check();
+   await page.locator('#pickerSearch').fill('ふり');
+   await picker.getByRole('checkbox',{name:'ふりかけ',exact:true}).check();
+   await check('cashbook-multiple-items');
+   await apply.click();
+   assert.equal(await page.locator('#item').inputValue(),'食パン\nふりかけ');
+   await page.locator('#itemPickerBtn').click();
+   await picker.getByRole('checkbox',{name:longCashbookItem,exact:true}).check();
+   assert(await apply.isDisabled());
+   assert.match(await page.locator('#selectedCashbookItems').innerText(),/120文字/);
+   await picker.getByRole('checkbox',{name:longCashbookItem,exact:true}).uncheck();
+   await picker.getByRole('checkbox',{name:'食パン',exact:true}).uncheck();
+   await picker.getByRole('button',{name:'×',exact:true}).click();
+   assert.equal(await page.locator('#item').inputValue(),'食パン\nふりかけ','closing the picker cancels changes');
+
+   await page.locator('#amount').fill('350');
+   await page.locator('#saveBtn').click();
+   await page.locator('#saveStatus').getByText(/保存できませんでした/).waitFor();
+   assert.equal(await page.locator('#item').inputValue(),'食パン\nふりかけ');
+   await page.locator('#saveBtn').click();
+   const purchase=page.locator('#history .entry').filter({hasText:'ふりかけ'});
+   await purchase.waitFor();
+   assert.equal(tables.cashbook_entries.length,2,'the purchase creates one row');
+   assert.equal(tables.cashbook_entries[1].item,'食パン\nふりかけ');
+   assert.match(await page.locator('#currentBalance').innerText(),/550/);
+   assert.equal(await page.locator('#item').inputValue(),'');
+
+   await page.reload();
+   await page.waitForFunction(()=>document.getElementById('clientSelect')?.value==='');
+   await page.locator('#clientSelect').selectOption(CA);
+   await purchase.waitFor();
+   await purchase.getByRole('button',{name:'修正',exact:true}).click();
+   assert.equal(await page.locator('#editItem').inputValue(),'食パン\nふりかけ');
+   await page.locator('#editItemPickerBtn').click();
+   assert(await picker.getByRole('checkbox',{name:'食パン',exact:true}).isChecked());
+   assert(await picker.getByRole('checkbox',{name:'ふりかけ',exact:true}).isChecked());
+   await picker.getByRole('checkbox',{name:'ふりかけ',exact:true}).uncheck();
+   await page.locator('#pickerAddBtn').click();
+   await page.locator('#newChoiceInput').fill('ヨーグルト');
+   await page.locator('#choiceSaveBtn').click();
+   await picker.getByRole('checkbox',{name:'ヨーグルト',exact:true}).waitFor();
+   assert(await picker.getByRole('checkbox',{name:'ヨーグルト',exact:true}).isChecked());
+   await apply.click();
+   await page.getByRole('button',{name:'修正して保存',exact:true}).click();
+   await page.locator('#history .entry').filter({hasText:'ヨーグルト'}).waitFor();
+   assert.equal(tables.cashbook_entries[1].item,'食パン\nヨーグルト');
+   assert.equal(tables.cashbook_entries[1].amount,350);
+   assert.equal(tables.cashbook_entries[0].item,'確認用消耗品');
+   assert.equal(tables.cashbook_choices.length,5);
+
+   const csvDownload=page.waitForEvent('download');
+   await page.getByRole('button',{name:'Excel用CSV',exact:true}).click();
+   const csv=fs.readFileSync(await (await csvDownload).path(),'utf8');
+   assert(csv.includes('"食パン\nヨーグルト","確認用店舗","","350","550"'));
+   assert((await page.locator('#printBody').textContent()).includes('食パン\nヨーグルト'));
+   results.push({label:'cashbook-multiple-items',oneExpense:true,reloaded:true,edited:true,exported:true});
   }
   if(name==='desktop'&&label==='担当割当'){
    await page.waitForFunction(days=>document.querySelectorAll('#assignmentOutputBody tr').length===days,new Date(Number(date.slice(0,4)),Number(date.slice(5,7)),0).getDate());

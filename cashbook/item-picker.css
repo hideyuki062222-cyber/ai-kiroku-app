@@ -1,0 +1,29 @@
+#pickerOverlay { z-index: 81 }
+#choiceOverlay { z-index: 82 }
+#selectedCashbookItems { margin-bottom: 8px; overflow-wrap: anywhere }
+#pickerSearch, #editItem { font-size: 16px }
+.cashbook-item-choice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #d3dce8;
+  border-radius: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.cashbook-item-choice:has(:checked) {
+  border-color: #3676c3;
+  background: #eef5ff;
+  color: #17365d;
+}
+.cashbook-item-choice input { flex: none; width: 18px; height: 18px; margin: 0 }
+.cashbook-item-choice span { min-width: 0 }
+#applyCashbookItems { margin-top: 8px }
+#applyCashbookItems:disabled { opacity: .55 }
+#editItemPickerBtn { margin-top: 6px }
+#itemPickerText { min-width: 0; overflow-wrap: anywhere }
+.entry-head > div:first-child { min-width: 0 }
+.entry-title, #printBody td:nth-child(3) { white-space: pre-line; overflow-wrap: anywhere }
