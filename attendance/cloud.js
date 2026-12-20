@@ -101,15 +101,15 @@ async function cloudBuild(period,records,preferred){
  $('upload').closest('details').hidden=!cloudAdmin();document.getElementById('legacyAttendanceLink')?.remove();if(cloudAdmin()){const p=document.createElement('p');p.id='legacyAttendanceLink';p.innerHTML='<strong>初回移行：</strong>旧版で入力済みのデータはまだ自動転送されません。<a href="https://kizuna-attendance-e77cd1.hideyuki062222.chatgpt.site" target="_blank" rel="noopener">旧KIZUNA出勤簿を開く</a> → 入力に使った端末でExcelを保存 → この画面で取り込んでください。過去月が複数ある場合は各月を保存してください。';$('upload').closest('details').prepend(p);}$('export').textContent=cloudAdmin()?'表示月・全スタッフのExcelを保存':'自分のExcelを保存';
  const staffManagementLink=document.querySelector('#cloudControls a[href="../staff/"]');if(staffManagementLink)staffManagementLink.hidden=!cloudAdmin();
  showCloudShiftSettings();
- for(const [i,option]of [...$('staff').options].entries()){const person=cloudStaff[i];option.textContent=person.staff_name+(person.is_active?'':'（停止中）');}syncCalendarStaff();
+ for(const [i,option]of [...$('staff').options].entries()){const person=cloudStaff[i];option.textContent=person.staff_name;}syncCalendarStaff();
  $('saveInfo').textContent='「変更を保存」でクラウドに保存します。年月・スタッフを確認してください。過去の旧版データは管理者によるExcel移行が必要です。';
  cloudReady=true;document.body.classList.add('attendance-ready');cloudBaseline=cloudSignature();cloudStatus('保存済みの出勤簿を読み込みました。'+(cloudShifts===null?'勤務パターンの読み込みは再読み込みでやり直せます。':''));$('cloudGate').hidden=true;$('cloudControls').hidden=false;
 }
 async function cloudLoad(period=cloudPeriod(),preferred){
  cloudLock(true);try{
-  let q=attendanceDBClient.from('organization_staff_directory').select('id,staff_name,linked_user_id,is_active,office_label,employment_type,sort_order').eq('organization_id',cloudOrg.id).order('sort_order').order('id');
-  if(!cloudAdmin())q=q.eq('linked_user_id',cloudUser.id).eq('is_active',true);
-  cloudStaff=await cloudAll(q);if(!cloudStaff.length)throw Error('本人と職員の紐付けが未設定、または利用停止中です。管理者に職員管理の確認を依頼してください。');
+  let q=attendanceDBClient.from('organization_staff_directory').select('id,staff_name,linked_user_id,is_active,office_label,employment_type,sort_order').eq('organization_id',cloudOrg.id).eq('is_active',true).order('sort_order').order('id');
+  if(!cloudAdmin())q=q.eq('linked_user_id',cloudUser.id);
+  cloudStaff=await cloudAll(q);if(!cloudStaff.length)throw Error(cloudAdmin()?'在籍中のスタッフがいません。職員管理で追加または再開してください。':'本人と職員の紐付けが未設定、または利用停止中です。管理者に職員管理の確認を依頼してください。');
   if(!cloudAdmin()&&cloudStaff.length!==1)throw Error('本人の職員情報を一意に確認できません。管理者に連絡してください。');
   const [records,shifts]=await Promise.all([
    cloudAll(attendanceDBClient.from('attendance_months').select('*').eq('organization_id',cloudOrg.id).eq('period',period).order('staff_id')),
