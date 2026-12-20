@@ -152,7 +152,8 @@ async function scenario(browser,viewport,name){
   }
   blocked.push(req.method()+' '+url.origin+url.pathname);return route.abort();
  });
- const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.message());if(d.type()==='confirm'&&/Excel/.test(d.message()))return d.accept();return d.dismiss()});
+ let acceptStaff=false;
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.message());if(d.type()==='confirm'&&(/Excel/.test(d.message())||acceptStaff))return d.accept();return d.dismiss()});
  const base=`http://127.0.0.1:${server.address().port}/ai-kiroku-app/`;
  const check=async label=>{
   const size=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
@@ -415,6 +416,36 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
  await page.goto(base+'manage/',{waitUntil:'domcontentloaded'});await managed().waitFor();assert((await managed().innerText()).includes('登録した確認職員'));
  assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);assert.equal(requests.filter(r=>r.path.endsWith('/token')).length,2);
  results.push({label:'staff-manage-after-relogin',persisted:true});
+ await page.goto(base+'staff/',{waitUntil:'domcontentloaded'});await own().waitFor();
+ if(!process.env.NEXIA_BASELINE){
+  const target=tables.organization_staff.find(x=>x.organization_id===A&&!x.linked_user_id);
+  const row=page.locator('[data-staff-id="'+target.id+'"]');
+  await page.route('**/rest/v1/organization_staff?*',async route=>{
+   const req=route.request();
+   if(req.method()!=='PATCH')return route.fallback();
+   const q=new URL(req.url()).searchParams,body=req.postDataJSON();
+   assert.equal(q.get('organization_id'),'eq.'+A);
+   assert.equal(q.get('id'),'eq.'+target.id);
+   assert.equal(q.get('is_active'),'eq.'+target.is_active);
+   assert.deepEqual(Object.keys(body).sort(),['is_active','updated_at']);
+   assert.equal(body.is_active,!target.is_active);
+   target.is_active=body.is_active;
+   return route.fulfill({status:200,headers,body:JSON.stringify([target])});
+  });
+  await row.locator('.danger').click();
+  assert(target.is_active);
+  acceptStaff=true;
+  await row.locator('.danger').click();
+  await row.waitFor({state:'detached'});
+  await page.reload({waitUntil:'domcontentloaded'});await own().waitFor();
+  assert.equal(await row.count(),0);assert(!target.is_active);
+  await page.locator('#showStopped').click();await row.waitFor();
+  await check('staff-stopped');
+  await row.locator('.green').click();await row.locator('.danger').waitFor();
+  assert(target.is_active);await check('staff-resumed');
+  acceptStaff=false;
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
  const report={name,results,passwordLogins:requests.filter(r=>r.path.endsWith('/token')).length,requests:requests.length,unplannedRequests:blocked,scriptErrors:errors,dialogs};
  fs.writeFileSync(path.join(artifact,`${name}.json`),JSON.stringify(report,null,2));await context.close();return report;
 }
