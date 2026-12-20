@@ -201,7 +201,11 @@ async function scenario(browser,viewport,name){
  assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);await context.close();return {name,baselinePDFs:true};
 }
 for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHistoryClient'],['担当割当','#schedule .time-row'],['申し送り','#orgLabel'],['出勤簿','#cloudControls'],['食事管理','#app'],['金銭出納帳','#app']]){
-  await page.locator('#tools a').filter({has:page.getByRole('heading',{name:label,exact:true})}).click();
+  if(label==='出勤簿'&&!process.env.NEXIA_BASELINE){
+   const active=tables.organization_staff.find(x=>x.organization_id===A&&!x.linked_user_id);
+   tables.organization_staff.push({...active,id:'40000000-0000-4000-8000-000000000099',staff_name:'停止確認用職員',is_active:false});
+  }
+    await page.locator('#tools a').filter({has:page.getByRole('heading',{name:label,exact:true})}).click();
   try{await page.locator(ready).first().waitFor({state:'visible',timeout:20000})}catch(e){await page.screenshot({path:path.join(artifact,name+'-failure.png'),fullPage:true});console.error(JSON.stringify({label,url:page.url(),errors,blocked,requests:requests.slice(-12),body:(await page.locator('body').innerText()).slice(0,1200)}));throw e;}await page.locator('.app-nav a').filter({hasText:'NEXIAトップ'}).waitFor({state:'visible'});
   await page.waitForFunction(()=>window.__nexiaStaffNameReady===true);
   if(label==='申し送り')await page.waitForFunction(()=>document.getElementById('orgLabel').textContent.includes('管理者'));
@@ -279,6 +283,12 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
    await page.locator('#assignmentOutputPrint').click();await page.waitForFunction(()=>window.__prints===1);
    await page.pdf({path:path.join(artifact,'assignment.pdf'),format:'A4',preferCSSPageSize:true,printBackground:true});
    results.push({label:'assignment-pdf',generated:true});
+  }
+  if(label==='出勤簿'&&!process.env.NEXIA_BASELINE){
+   assert.equal(await page.locator('#staff option').count(),2);
+   assert(!(await page.locator('#staff').innerText()).includes('停止確認用職員'));
+   tables.organization_staff=tables.organization_staff.filter(x=>x.staff_name!=='停止確認用職員');
+   results.push({label:'attendance-active-only',active:2});
   }
   if(label==='出勤簿')assert((await page.locator('#staff').innerText()).includes('確認用管理者'),'attendance uses canonical name, not placeholder');
   if(label==='出勤簿'&&!process.env.NEXIA_BASELINE){
