@@ -315,6 +315,31 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
    await page.locator('#cancelEditor').click();
   }
   if(label==='担当割当')assert((await page.locator('#staffSelect').innerText()).includes('確認用管理者'),'assignment uses canonical name, not placeholder');
+  if(label==='担当割当'&&!process.env.NEXIA_BASELINE){
+   const slot=tables.client_service_slots.find(s=>s.client_id===CA);
+   const assignments=JSON.stringify(tables.staff_assignments);
+   await page.route('**/rest/v1/client_service_slots?*',async route=>{
+    const req=route.request();if(req.method()!=='PATCH')return route.fallback();
+    const q=new URL(req.url()).searchParams,v=req.postDataJSON();
+    for(const k of ['organization_id','client_id','id','is_active','service_time'])assert.equal(q.get(k),'eq.'+slot[k]);
+    assert.deepEqual(Object.keys(v).sort(),['service_time','sort_order','updated_at']);
+    Object.assign(slot,v);
+    return route.fulfill({status:200,headers,body:JSON.stringify([slot])});
+   });
+   await page.locator('#scheduleSettingsToggle').click();
+   const input=page.locator('[data-times="'+CA+'"]');
+   await input.fill('１０：１５');await input.blur();
+   await page.evaluate(()=>loadAll());
+   assert.equal(await input.inputValue(),'１０：１５');
+   await page.locator('[data-save-times="'+CA+'"]').click();
+   await page.waitForFunction(()=>document.querySelector('.service-presets')?.parentElement&&[...document.querySelectorAll('.service-presets')].some(x=>x.textContent.includes('10:15')&&x.textContent.includes('移動介助')));
+   await page.waitForFunction(()=>!document.querySelector('[data-save-times]').disabled);
+   await page.evaluate(()=>loadAll());
+   assert.equal(await input.inputValue(),'10:15');
+   assert.equal(slot.service_time,'10:15:00');assert.equal(JSON.stringify(tables.staff_assignments),assignments);
+   await page.locator('#scheduleSettingsClose').click();
+   results.push({label:'service-time-save-reload',persisted:true});
+  }
   if(name==='desktop'&&label==='出勤簿'){
    assert(await page.locator('#cloudControls a[href="../staff/"]').isVisible());
    const downloaded=page.waitForEvent('download');await page.locator('#export').click();const file=await downloaded.catch(async e=>{console.error(JSON.stringify({errors,dialogs,attendance:await page.evaluate(()=>({ready:cloudReady,busy:cloudBusy,dirty:cloudDirty(),notice:document.getElementById('cloudNotice').textContent}))}));throw e});await file.saveAs(path.join(artifact,'attendance.xlsx'));
