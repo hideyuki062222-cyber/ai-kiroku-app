@@ -153,7 +153,7 @@ async function scenario(browser,viewport,name){
   blocked.push(req.method()+' '+url.origin+url.pathname);return route.abort();
  });
  let acceptStaff=false;
- const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.message());if(d.type()==='confirm'&&(/Excel/.test(d.message())||acceptStaff))return d.accept();return d.dismiss()});
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.message());if(d.type()==='prompt'&&d.message()==='店名を変更')return d.accept('新店舗');if(d.message().includes('事業所の候補から削除'))return d.accept();if(d.type()==='confirm'&&(/Excel/.test(d.message())||acceptStaff))return d.accept();return d.dismiss()});
  const base=`http://127.0.0.1:${server.address().port}/ai-kiroku-app/`;
  const check=async label=>{
   const size=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
@@ -275,6 +275,28 @@ for(const [label,ready] of [['今日の担当','#main'],['AI記録','#recordHist
    const csv=fs.readFileSync(await (await csvDownload).path(),'utf8');
    assert(csv.includes('"食パン\nヨーグルト","確認用店舗","","350","550"'));
    assert((await page.locator('#printBody').textContent()).includes('食パン\nヨーグルト'));
+   const snapshot=JSON.stringify(tables.cashbook_entries);
+   tables.cashbook_choices.forEach((x,i)=>Object.assign(x,{id:'choice'+i,sort_order:0}));
+   await page.route('**/rest/v1/cashbook_choices?*',async route=>{
+    const req=route.request();if(req.method()!=='PATCH')return route.fallback();
+    const q=new URL(req.url()).searchParams;
+    const row=tables.cashbook_choices.find(x=>['organization_id','kind','id','label','sort_order'].every(k=>q.get(k)==='eq.'+x[k]));
+    assert(row);Object.assign(row,req.postDataJSON());
+    tables.cashbook_choices.sort((a,b)=>a.sort_order-b.sort_order);
+    return route.fulfill({status:200,headers,body:JSON.stringify([row])});
+   });
+   await page.locator('#manageChoices').click();
+   const cm=page.locator('#choiceManager'), first=cm.locator('[data-pos="0"]');
+   await first.getByText('↓').click();
+   await first.getByText('ふりかけ',{exact:true}).waitFor();
+   await first.getByText('削除').click();await cm.locator('summary').click();
+   await cm.getByText('復元',{exact:true}).click();
+   await cm.getByText('復元しました。',{exact:true}).waitFor();
+   await page.locator('#cmStore').click();await first.getByText('編集').click();
+   await first.getByText('新店舗').waitFor();
+   await check('cashbook-manager');
+   await page.locator('#cmClose').click();
+   assert.equal(JSON.stringify(tables.cashbook_entries),snapshot);
    results.push({label:'cashbook-multiple-items',oneExpense:true,reloaded:true,edited:true,exported:true});
   }
   if(name==='desktop'&&label==='担当割当'){
