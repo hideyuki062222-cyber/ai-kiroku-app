@@ -25,7 +25,9 @@
  h=h.replace('hide("adminCard");if(membership.role===', 'await NexiaPermissions.load(db,membership,organization,session.user.id);document.getElementById("orgLabel").textContent=(membership.staff_name||"職員")+" / "+NexiaPermissions.label(membership);hide("adminCard");if(membership.role===');
  h=h.replace('const canEdit=e.created_by===session.user.id||membership.role==="admin";', 'const canEdit=e.created_by===session.user.id||membership.role==="admin"||NexiaPermissions.canFull(membership,"cashbook_management",organization);');
  h=h.replace('</head>','<link rel="stylesheet" href="./item-picker.css?v=20261218"></head>');
- h=h.replace('</body>','<script src="./item-picker.js?v=20261218"><\/script></body>');
+ h=h.replace('</body>','<script src="./item-picker.js?v=20261226"><\/script></body>');
+ h=h.replace('choices.filter(x=>x.kind===pickerKind)','choices.filter(x=>x.kind===pickerKind&&x.sort_order!==2147483647)');
+ h=h.replace('</body>','<script src="./choice-manager.js?v=20261226-1"><\/script></body>');
  h=h.replace('</body>','<script src="./feature-addon.js?v=20261119-scoped-1"><\/script></body>');
  h=h.replace('</body>','<script src="../common-nav.js?v=20261019-attendance&rooms=20261201-1"><\/script></body>');
  document.open();document.write(h);document.close();
