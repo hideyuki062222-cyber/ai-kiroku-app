@@ -53,7 +53,7 @@
 
   function renderItemChoices() {
     const query = search.value.trim().toLowerCase();
-    const candidates = new Set(choices.filter(choice => choice.kind === 'item').map(choice => choice.label));
+    const candidates = new Set(choices.filter(choice => choice.kind === 'item' && choice.sort_order !== 2147483647).map(choice => choice.label));
     draft.labels.forEach(label => candidates.add(label));
     list.replaceChildren();
     for (const label of candidates) {
