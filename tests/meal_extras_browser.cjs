@@ -56,6 +56,8 @@ async function scenario(browser,width){const pg=new PGlite(),errors=[],unexpecte
     }catch(e){return {error:{message:e.message,code:e.code||'TEST_FAILURE'}};}
    });return route.fulfill({status:result.error?400:200,headers,body:JSON.stringify(result.error||result.data,(k,v)=>['meal_date','effective_date','start_date','end_date','month'].includes(k)&&typeof v==='string'?v.slice(0,10):v)});
   });
+  // Verify the native print request without opening a second print job alongside page.pdf().
+  await ctx.addInitScript(()=>{window.__mealPrints=0;window.print=()=>{window.__mealPrints++};});
   const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{if(d.type()==='confirm'&&page.cancelNextConfirm){page.cancelNextConfirm=false;return d.dismiss();}return d.type()==='prompt'?d.accept('合成検証の確認'):d.type()==='confirm'?d.accept():d.dismiss();});
   await page.goto(`http://127.0.0.1:${server.address().port}/ai-kiroku-app/meals/`);await page.locator('#app').waitFor({state:'visible'});await page.waitForFunction(()=>window.__nexiaStaffNameReady===true);return page;
  }
@@ -91,7 +93,13 @@ async function scenario(browser,width){const pg=new PGlite(),errors=[],unexpecte
  const second=await pageFor(STAFF);assert((await second.locator('.extra-control summary').innerText()).includes('210円'));await second.close();
  await staff.locator('[data-tab=bill]').click();assert((await staff.locator('.tablewrap').first().innerText()).includes('540円'));assert((await staff.locator('.tablewrap').first().innerText()).includes('210円'));assert.equal(await staff.locator('#billAction').count(),0);
  const dlPromise=staff.waitForEvent('download');await staff.locator('#csv').click();const dl=await dlPromise;await dl.saveAs(path.join(out,width+'.csv'));const csv=fs.readFileSync(path.join(out,width+'.csv'),'utf8');assert(csv.includes('白米おかわり（円）')&&csv.includes('540')&&csv.includes('210'));
- await staff.locator('#printBill').click();await staff.pdf({path:path.join(out,width+'.pdf'),format:'A4',landscape:true});await staff.screenshot({path:path.join(out,width+'-bill.png'),fullPage:true});
+ await staff.locator('#printBill').click();
+ assert.equal(await staff.evaluate(()=>window.__mealPrints),1);
+ assert((await staff.locator('#print').textContent()).includes('食事代 月間集計'));
+ const pdf=await staff.pdf({path:path.join(out,width+'.pdf'),format:'A4',landscape:true});
+ assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert(pdf.length>1000);
+ console.log('PASS meal PDF',width,pdf.length);
+ await staff.screenshot({path:path.join(out,width+'-bill.png'),fullPage:true});
  await staff.locator('[data-tab=month]').click();
  const lunch=staff.locator(`[data-status][data-date="${date}"][data-meal="lunch"]`);
  await lunch.selectOption('served');await staff.waitForFunction(()=>document.getElementById('notice').textContent.includes('昼食：提供済みを保存'));
@@ -125,7 +133,7 @@ async function scenario(browser,width){const pg=new PGlite(),errors=[],unexpecte
  await admin.locator('#billAction').click();await admin.waitForFunction(()=>document.getElementById('billAction').textContent.includes('請求を確定'));
  const oldVersion=(await pg.query('select id from public.meal_bill_versions where version=1')).rows[0].id;
  await admin.locator('#billVersion').selectOption(oldVersion);assert((await admin.locator('.tablewrap').first().innerText()).includes('330円'));
- await admin.locator('#printBill').click();assert((await admin.locator('#print').innerText()).includes('確定 第1版'));
+ await admin.locator('#printBill').click();assert.equal(await admin.evaluate(()=>window.__mealPrints),1);assert((await admin.locator('#print').innerText()).includes('確定 第1版'));
  // Save an ordinary daily preference and serve it with no second confirmation.
  await atomic(async()=>{
   await pg.exec('reset role');
