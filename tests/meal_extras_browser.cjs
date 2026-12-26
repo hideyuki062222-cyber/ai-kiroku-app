@@ -28,7 +28,7 @@ async function scenario(browser,width){const pg=new PGlite(),errors=[],unexpecte
  await pg.exec(fs.readFileSync(path.join(root,'supabase/migrations/20261120051058_safe_granular_facility_permissions.sql'),'utf8'));
  await pg.exec(fs.readFileSync(path.join(root,'supabase/migrations/20261124073400_meal_single_items.sql'),'utf8'));
  async function pageFor(uid){
-  const ctx=await browser.newContext({viewport:{width,height:950},isMobile:width<600,hasTouch:width<600,locale:'ja-JP',timezoneId:'Asia/Tokyo',acceptDownloads:true});contexts.push(ctx);
+  const ctx=await browser.newContext({viewport:{width,height:950},isMobile:width<600,hasTouch:width<600,locale:'ja-JP',timezoneId:'Asia/Tokyo',acceptDownloads:true});contexts.push(ctx);ctx.setDefaultTimeout(15000);
   const user={id:uid,email:'synthetic@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{provider:'email'},user_metadata:{}},exp=Math.floor(Date.now()/1000)+3600,token='e30.'+Buffer.from(JSON.stringify({sub:uid,role:'authenticated',aud:'authenticated',exp})).toString('base64url')+'.synthetic';
   await ctx.addInitScript(({user,token,exp,ORG})=>{localStorage.setItem('sb-pagamoaxhqszojxrpxyu-auth-token',JSON.stringify({access_token:token,expires_at:exp,refresh_token:'synthetic',token_type:'bearer',user}));localStorage.setItem('activeOrganizationId',ORG);},{user,token,exp,ORG});
   await ctx.route('**/*',async route=>{
